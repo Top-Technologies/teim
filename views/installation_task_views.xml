@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="project_project_form_teim_tasks" model="ir.ui.view">
+        <field name="name">project.project.form.teim.tasks</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project.edit_project"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_teim_documents" type="object"
+                        class="oe_stat_button" icon="fa-file-text-o"
+                        invisible="not teim_elevator_project_id">
+                    <field name="teim_document_count" widget="statinfo" string="Documents"/>
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='company_id']" position="after">
+                <field name="teim_elevator_project_id" invisible="1"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Tasks" name="teim_tasks" invisible="not teim_elevator_project_id">
+                    <field name="task_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name" readonly="1"/>
+                            <field name="teim_subcontractor_id"/>
+                            <field name="user_ids" widget="many2many_avatar_user" readonly="1"/>
+                            <field name="stage_id" readonly="1"/>
+                            <field name="teim_preparation_result" widget="badge"
+                                   decoration-success="teim_preparation_result in ('pass', 'pass_minor')"
+                                   decoration-danger="teim_preparation_result == 'fail'"
+                                   readonly="1"/>
+                            <field name="teim_progress" widget="progressbar" readonly="1"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="project_task_form_teim" model="ir.ui.view">
+        <field name="name">project.task.form.teim</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project.view_task_form2"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="teim_is_quality_check" invisible="1"/>
+                <field name="teim_is_mechanical_test" invisible="1"/>
+                <field name="teim_is_electrical_test" invisible="1"/>
+                <field name="teim_qc_ready" invisible="1"/>
+                <button name="action_teim_preparation_pass" type="object"
+                        string="Pass" class="btn-primary"
+                        invisible="not teim_is_quality_check or teim_preparation_result or ((teim_is_mechanical_test or teim_is_electrical_test) and not teim_qc_ready)"
+                        groups="teim.teim_group_pm"/>
+                <button name="action_teim_preparation_pass_minor" type="object"
+                        string="Pass with minor findings" class="btn-secondary"
+                        invisible="not teim_is_quality_check or teim_preparation_result or ((teim_is_mechanical_test or teim_is_electrical_test) and not teim_qc_ready)"
+                        groups="teim.teim_group_pm"/>
+                <button name="action_teim_preparation_fail" type="object"
+                        string="Fail" class="btn-secondary"
+                        invisible="not teim_is_quality_check or teim_preparation_result or ((teim_is_mechanical_test or teim_is_electrical_test) and not teim_qc_ready)"
+                        groups="teim.teim_group_pm"/>
+                <field name="teim_preparation_result" invisible="1"/>
+                <field name="teim_request_type" invisible="1"/>
+                <button name="action_teim_cpsi_pass" type="object"
+                        string="Pass" class="btn-primary"
+                        invisible="teim_request_type != 'inspection' or teim_preparation_result in ('pass', 'pass_minor')"
+                        groups="teim.teim_group_senior_inspector,teim.teim_group_pm"/>
+                <button name="action_teim_cpsi_fail" type="object"
+                        string="Fail" class="btn-secondary"
+                        invisible="teim_request_type != 'inspection' or teim_preparation_result"
+                        groups="teim.teim_group_senior_inspector,teim.teim_group_pm"/>
+                <button name="action_teim_clock_in" type="object"
+                        string="Clock In" class="btn-primary"
+                        invisible="teim_request_type != 'maintenance' or teim_clock_in"
+                        groups="teim.teim_group_technician"/>
+                <button name="action_teim_clock_out" type="object"
+                        string="Clock Out" class="btn-primary"
+                        invisible="teim_request_type != 'maintenance' or not teim_clock_in or teim_clock_out"
+                        groups="teim.teim_group_technician"/>
+                <field name="teim_elevator_project_id" invisible="1"/>
+                <field name="teim_actual_date_start" invisible="1"/>
+                <button name="action_teim_start" type="object" string="Start" class="btn-secondary"
+                        invisible="not teim_elevator_project_id or teim_request_type == 'maintenance' or teim_actual_date_start or state == '1_done'"/>
+                <button name="action_teim_complete" type="object" string="Complete" class="btn-secondary"
+                        invisible="not teim_elevator_project_id or teim_request_type == 'maintenance' or not teim_actual_date_start or state == '1_done'"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Safety Audit" name="teim_safety_audit" invisible="teim_request_type != 'inspection'">
+                    <group>
+                        <field name="teim_senior_inspector_id"/>
+                    </group>
+                    <field name="teim_audit_line_ids" context="{'default_service_request_id': teim_service_request_id, 'default_task_id': id}">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="is_checked"/>
+                        </list>
+                    </field>
+                </page>
+                <page string="Monthly Visit" name="teim_monthly_visit" invisible="teim_request_type != 'maintenance'">
+                    <group>
+                        <group>
+                            <field name="teim_territory_id"/>
+                            <field name="teim_technician_id"/>
+                            <field name="teim_clock_in"/>
+                            <field name="teim_clock_out"/>
+                        </group>
+                    </group>
+                    <field name="teim_visit_line_ids" context="{'default_service_request_id': teim_service_request_id, 'default_task_id': id}">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="is_checked"/>
+                        </list>
+                    </field>
+                </page>
+                <page string="TEIM Installation" name="teim_installation"
+                      invisible="not teim_elevator_project_id or teim_request_type == 'maintenance'">
+                    <group>
+                        <group>
+                            <field name="teim_elevator_project_id"/>
+                            <field name="teim_subcontractor_id"/>
+                            <field name="teim_test_type"/>
+                            <field name="teim_preparation_result" readonly="1"/>
+                            <field name="teim_installer_readiness"/>
+                            <field name="teim_return_stage" invisible="teim_preparation_result != 'fail'"/>
+                        </group>
+                        <group>
+                            <field name="teim_planned_date_start"/>
+                            <field name="teim_planned_date_end"/>
+                            <field name="teim_actual_date_start"/>
+                            <field name="teim_actual_date_end"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="teim_delay_reason"/>
+                        <field name="teim_photo_ids" widget="many2many_binary"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="teim_installation_task_template_list" model="ir.ui.view">
+        <field name="name">teim.installation.task.template.list</field>
+        <field name="model">teim.installation.task.template</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_installation_task_template_action" model="ir.actions.act_window">
+        <field name="name">Installation Task Templates</field>
+        <field name="res_model">teim.installation.task.template</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <record id="project_task_form_teim_hide_mark_done" model="ir.ui.view">
+        <field name="name">project.task.form.teim.hide.mark.done</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="industry_fsm.view_task_form2_inherit"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_fsm_validate']" position="attributes">
+                <attribute name="invisible" add="teim_elevator_project_id" separator=" or "/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="project_task_form_teim_hide_timesheets" model="ir.ui.view">
+        <field name="name">project.task.form.teim.hide.timesheets</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="hr_timesheet.view_task_form2_inherited"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='page_timesheets']" position="attributes">
+                <attribute name="invisible" add="teim_elevator_project_id" separator=" or "/>
+            </xpath>
+            <xpath expr="//label[@for='allocated_hours']" position="attributes">
+                <attribute name="invisible" add="teim_elevator_project_id" separator=" or "/>
+            </xpath>
+            <xpath expr="//div[@id='allocated_hours_container']" position="attributes">
+                <attribute name="invisible" add="teim_elevator_project_id" separator=" or "/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="project_task_teim_action" model="ir.actions.act_window">
+        <field name="name">Installation Tasks</field>
+        <field name="res_model">project.task</field>
+        <field name="view_mode">list,form,kanban</field>
+        <field name="domain">[('teim_elevator_project_id', '!=', False)]</field>
+    </record>
+
+</odoo>

@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <menuitem id="menu_teim_root"
+              name="TEIM"
+              sequence="30"
+              web_icon="teim,static/description/teim_icon_128.png"
+              groups="teim.teim_group_sales,teim.teim_group_sales_tl,teim.teim_group_technician,teim.teim_group_engineer,teim.teim_group_senior_inspector,teim.teim_group_pm,teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_dashboard"
+              name="Dashboard"
+              parent="menu_teim_root"
+              action="teim_dashboard_client_action"
+              sequence="1"/>
+
+    <menuitem id="menu_teim_elevator_projects"
+              name="Client Request"
+              parent="menu_teim_root"
+              action="teim_client_request_action"
+              sequence="10"/>
+
+    <menuitem id="menu_teim_elevator_project_list"
+              name="Elevator Projects"
+              parent="menu_teim_root"
+              action="teim_elevator_project_action"
+              sequence="20"/>
+
+    <menuitem id="menu_teim_testing_commissioning"
+              name="Testing &amp; Commissioning"
+              parent="menu_teim_root"
+              action="teim_commissioning_certificate_action"
+              sequence="30"
+              groups="teim.teim_group_engineer,teim.teim_group_senior_inspector,teim.teim_group_pm,teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_handover"
+              name="Handover"
+              parent="menu_teim_root"
+              action="teim_handover_action"
+              sequence="70"/>
+
+    <menuitem id="menu_teim_maintenance_agreement"
+              name="Maintenance Agreements"
+              parent="menu_teim_root"
+              action="teim_maintenance_agreement_action"
+              sequence="80"
+              groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_maintenance"
+              name="Maintenance"
+              parent="menu_teim_root"
+              action="teim_service_request_action"
+              sequence="90"
+              groups="teim.teim_group_technician,teim.teim_group_engineer,teim.teim_group_senior_inspector,teim.teim_group_pm,teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_reports"
+              name="Reports"
+              parent="menu_teim_root"
+              sequence="100"/>
+
+    <menuitem id="menu_teim_profitability"
+              name="Profitability"
+              parent="menu_teim_reports"
+              action="teim_profitability_action"
+              sequence="10"
+              groups="teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_project_costs"
+              name="Project Costs"
+              parent="menu_teim_reports"
+              action="teim_project_cost_action"
+              sequence="20"
+              groups="teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_maintenance_report"
+              name="Maintenance Report"
+              parent="menu_teim_reports"
+              action="teim_maintenance_report_action"
+              sequence="30"
+              groups="teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_configuration"
+              name="Configuration"
+              parent="menu_teim_root"
+              sequence="110"
+              groups="teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_advance_payments"
+              name="Advance Payments"
+              parent="menu_teim_configuration"
+              action="teim_settings_action"
+              sequence="1"/>
+
+    <menuitem id="menu_teim_elevator_types"
+              name="Elevator Types"
+              parent="menu_teim_configuration"
+              action="teim_elevator_type_action"
+              sequence="2"/>
+
+    <menuitem id="menu_teim_drive_types"
+              name="Drive Types"
+              parent="menu_teim_configuration"
+              action="teim_drive_type_action"
+              sequence="3"/>
+
+    <menuitem id="menu_teim_brands"
+              name="Brands"
+              parent="menu_teim_configuration"
+              action="teim_brand_action"
+              sequence="4"/>
+
+    <menuitem id="menu_teim_elevator_models"
+              name="Models"
+              parent="menu_teim_configuration"
+              action="teim_elevator_model_action"
+              sequence="5"/>
+
+    <menuitem id="menu_teim_territories"
+              name="Territories"
+              parent="menu_teim_configuration"
+              action="teim_territory_action"
+              sequence="6"/>
+
+    <menuitem id="menu_teim_install_task_templates"
+              name="Installation Task Templates"
+              parent="menu_teim_configuration"
+              action="teim_installation_task_template_action"
+              sequence="10"/>
+
+    <menuitem id="menu_teim_checklist_templates"
+              name="Checklist Templates"
+              parent="menu_teim_configuration"
+              action="teim_checklist_template_action"
+              sequence="20"/>
+
+    <menuitem id="menu_teim_checklist_items"
+              name="Checklist Items"
+              parent="menu_teim_configuration"
+              action="teim_checklist_item_action"
+              sequence="30"/>
+
+    <delete model="ir.ui.menu" id="menu_teim_engineering"/>
+    <delete model="ir.ui.menu" id="menu_teim_materials"/>
+    <delete model="ir.ui.menu" id="menu_teim_installation"/>
+
+</odoo>

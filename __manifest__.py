@@ -1,0 +1,102 @@
+{
+    "name": "Tana Elevator Installation Management",
+    "version": "19.0.2.70.0",
+    "category": "Services/Project",
+    "summary": "End-to-end elevator installation lifecycle with per-project profitability",
+    "description": """
+Tana Elevator Installation Management (TEIM)
+============================================
+
+Manages elevator projects from installation through warranty:
+- Sales Order → Elevator Project auto-creation
+- Site survey with two-step approval
+- Technical design approval gate
+- BOM, procurement, stock pipeline, and site issue tracking
+- Installation tasks via Project app with timesheet labor costing
+- Mobile-friendly installation checklists linked to tasks
+- Commissioning certificates and handover packs with Sign integration
+- Warranty and service requests (Helpdesk + FSM + stock + accounting)
+- Maintenance equipment with serial, site, location, customer, and a 24-month warranty from the end-of-production date
+- Monthly preventive maintenance work orders, repeating every 1 month
+- Monthly maintenance visits scheduled by territory, with Field Service clock-in, checklist, and clock-out
+- Maintenance agreements confirmed as subscriptions, active only after signature and payment, then billed on a recurring invoice
+- Month-23 alert: 30 days before warranty expiry, the Sales Team Leader receives a CRM activity, a Month 23 Alert tag, and a draft maintenance subscription quotation
+- Final milestone invoice must be posted and paid before handover
+- A failed SIAS / CPSI audit takes the elevator out of service and raises an urgent spare-parts request
+- Per-elevator profitability dashboard and PDF reports
+    """,
+    "author": "Top Technologies System Solutions PLC",
+    "website": "https://www.toptechnologies.com",
+    "license": "OPL-1",
+    "depends": [
+        "sale_management",
+        "sale_crm",
+        "crm",
+        "project",
+        "stock",
+        "purchase_stock",
+        "account",
+        "hr",
+        "hr_timesheet",
+        "industry_fsm",
+        "helpdesk",
+        "mail",
+        "sign",
+        "documents",
+        "maintenance",
+        "sale_subscription",
+    ],
+    "data": [
+        "security/teim_security.xml",
+        "security/teim_rules.xml",
+        "security/ir.model.access.csv",
+        "data/teim_sequence_data.xml",
+        "data/product_elevator_attribute_data.xml",
+        "data/elevator_type_data.xml",
+        "data/crm_tag_data.xml",
+        "data/installation_task_template_data.xml",
+        "data/checklist_template_data.xml",
+        "data/documents_folder_data.xml",
+        "data/maintenance_cron.xml",
+        "data/maintenance_subscription_data.xml",
+        "data/teim_fsm_group.xml",
+        "wizard/bom_purchase_wizard_views.xml",
+        "views/product_template_views.xml",
+        "views/sale_order_views.xml",
+        "views/order_document_views.xml",
+        "views/elevator_project_views.xml",
+        "views/maintenance_equipment_views.xml",
+        "views/territory_views.xml",
+        "views/elevator_type_views.xml",
+        "views/teim_settings_views.xml",
+        "views/maintenance_agreement_views.xml",
+        "views/site_survey_views.xml",
+        "views/technical_design_views.xml",
+        "views/elevator_bom_views.xml",
+        "views/installation_task_views.xml",
+        "views/installation_checklist_views.xml",
+        "views/commissioning_certificate_views.xml",
+        "views/handover_views.xml",
+        "views/service_request_views.xml",
+        "views/helpdesk_ticket_views.xml",
+        "views/project_cost_views.xml",
+        "views/dashboard_views.xml",
+        "views/crm_lead_views.xml",
+        "views/maintenance_report_views.xml",
+        "views/menus.xml",
+        "reports/commissioning_certificate_report.xml",
+        "reports/handover_certificate_report.xml",
+        "reports/warranty_profitability_reports.xml",
+    ],
+    "assets": {
+        "web.assets_backend": [
+            "teim/static/src/scss/teim_dashboard.scss",
+            "teim/static/src/js/teim_dashboard.js",
+            "teim/static/src/xml/teim_dashboard.xml",
+            "teim/static/src/xml/signature_field.xml",
+        ],
+    },
+    "installable": True,
+    "application": True,
+    "auto_install": False,
+}

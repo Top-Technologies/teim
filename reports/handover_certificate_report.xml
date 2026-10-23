@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_report_teim_handover_certificate" model="ir.actions.report">
+        <field name="name">Handover Certificate</field>
+        <field name="model">teim.handover</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">teim.report_handover_certificate</field>
+        <field name="report_file">teim.report_handover_certificate</field>
+        <field name="binding_model_id" ref="model_teim_handover"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_handover_certificate">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Elevator Handover Certificate</h2>
+                        <p><strong>Reference:</strong> <span t-field="doc.name"/></p>
+                        <table class="table table-sm">
+                            <tr><td>Project</td><td><span t-field="doc.elevator_project_id"/></td></tr>
+                            <tr><td>Customer</td><td><span t-field="doc.partner_id"/></td></tr>
+                            <tr><td>Handover Date</td><td><span t-field="doc.handover_date"/></td></tr>
+                        </table>
+                        <h4>Deliverables</h4>
+                        <ul>
+                            <li>Handover Certificate</li>
+                            <li>As-Built Documents</li>
+                            <li>Manuals</li>
+                            <li>Warranty Certificate</li>
+                            <li>Maintenance Instructions</li>
+                            <li>Spare Parts List</li>
+                            <li>Training Record</li>
+                        </ul>
+                        <t t-if="doc.spare_parts_list">
+                            <h4>Spare Parts</h4>
+                            <p t-field="doc.spare_parts_list"/>
+                        </t>
+                        <div class="mt-5">
+                            <p>Customer Acceptance Signature:</p>
+                            <img t-if="doc.customer_acceptance_signature"
+                                 t-att-src="image_data_uri(doc.customer_acceptance_signature)"
+                                 style="max-height:100px"/>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+</odoo>

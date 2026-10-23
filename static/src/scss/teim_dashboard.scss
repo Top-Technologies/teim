@@ -1,0 +1,608 @@
+.o_web_client > .o_action_manager > .o_teim_dashboard.o_action {
+    display: block;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.o_teim_dashboard {
+    --teim-ink: #{$o-main-text-color};
+    --teim-muted: #{$o-gray-600};
+    --teim-line: #{$o-gray-300};
+    --teim-bg: #{$o-gray-100};
+    --teim-card: #{$o-view-background-color};
+    --teim-teal: #{$o-enterprise-color};
+    --teim-blue: #017e84;
+    --teim-amber: #997404;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: $o-horizontal-padding;
+    background: var(--teim-bg);
+    color: var(--teim-ink);
+    font-size: $o-font-size-base;
+    line-height: $line-height-base;
+
+    &.o_teim_is_refreshing {
+        opacity: 0.72;
+    }
+}
+
+.o_teim_header {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    align-items: flex-end;
+    margin-bottom: 18px;
+}
+
+.o_teim_header_copy h1 {
+    margin: 0 0 0.25rem;
+    font-size: $h4-font-size;
+    line-height: $headings-line-height;
+    font-weight: $font-weight-bold;
+}
+
+.o_teim_kicker {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 0;
+    color: var(--teim-muted);
+    font-size: $o-font-size-base-small;
+}
+
+.o_teim_role {
+    padding: 2px 8px;
+    border-radius: $border-radius-pill;
+    background: rgba($o-enterprise-color, 0.12);
+    color: var(--teim-teal);
+    font-size: $o-font-size-base-smaller;
+    font-weight: $font-weight-bold;
+}
+
+.o_teim_subtitle {
+    max-width: 640px;
+    margin: 0;
+    color: var(--teim-muted);
+}
+
+.o_teim_header_tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: flex-end;
+    justify-content: flex-end;
+}
+
+.o_teim_today {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    height: $input-height-sm;
+    padding: 0 $input-padding-x-sm;
+    border: $input-border-width solid var(--teim-line);
+    border-radius: $input-border-radius-sm;
+    background: var(--teim-card);
+    color: var(--teim-muted);
+    font-size: $o-font-size-base-small;
+}
+
+.o_teim_field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    color: var(--teim-muted);
+    font-size: $o-font-size-base-smaller;
+
+    input, select {
+        min-width: 140px;
+    }
+}
+
+.o_teim_kpi_grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.o_teim_kpi {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    width: 100%;
+    padding: map-get($spacers, 2);
+    border: $border-width solid var(--teim-line);
+    border-radius: $border-radius;
+    background: var(--teim-card);
+    text-align: left;
+
+    &:hover {
+        background: $o-gray-100;
+    }
+}
+
+.o_teim_kpi_icon {
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    border-radius: $border-radius;
+    font-size: $o-font-size-base-small;
+    flex: 0 0 auto;
+}
+
+.o_teim_accent_teal { background: rgba($o-enterprise-color, 0.12); color: var(--teim-teal); }
+.o_teim_accent_blue { background: rgba(#017e84, 0.12); color: var(--teim-blue); }
+.o_teim_accent_amber { background: rgba(#997404, 0.12); color: var(--teim-amber); }
+.o_teim_accent_slate { background: $o-gray-200; color: $o-gray-700; }
+
+.o_teim_kpi_copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.o_teim_kpi_label,
+.o_teim_kpi_hint,
+.o_teim_panel p,
+.o_teim_note {
+    color: var(--teim-muted);
+}
+
+.o_teim_kpi_label { font-size: $o-font-size-base-small; }
+.o_teim_kpi_value {
+    font-size: $h3-font-size;
+    line-height: $headings-line-height;
+    font-weight: $font-weight-bold;
+}
+.o_teim_kpi_hint { font-size: $o-font-size-base-smaller; }
+
+.o_teim_panel {
+    margin-bottom: map-get($spacers, 3);
+    padding: map-get($spacers, 3);
+    border: $border-width solid var(--teim-line);
+    border-radius: $border-radius;
+    background: var(--teim-card);
+}
+
+.o_teim_panel_head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: flex-start;
+    margin-bottom: 12px;
+
+    h2 {
+        margin: 0 0 0.15rem;
+        font-size: $font-size-base;
+        font-weight: $font-weight-bold;
+        line-height: $headings-line-height;
+    }
+
+    p { margin: 0; font-size: $o-font-size-base-small; }
+}
+
+.o_teim_lifecycle_bar {
+    display: flex;
+    gap: 6px;
+    height: 46px;
+    margin-bottom: 14px;
+}
+
+.o_teim_lifecycle_seg {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--stage, #{$o-enterprise-color});
+    color: #fff;
+    font-size: $o-font-size-base-small;
+    overflow: hidden;
+    white-space: nowrap;
+    cursor: pointer;
+
+    strong { font-size: $o-font-size-base; }
+
+    &:hover { filter: brightness(1.08); }
+}
+
+.o_teim_stage_grid,
+.o_teim_mini_grid,
+.o_teim_finance_grid {
+    display: grid;
+    gap: 8px;
+}
+
+.o_teim_stage_grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.o_teim_mini_grid,
+.o_teim_finance_grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.o_teim_profit_hero {
+    display: grid;
+    grid-template-columns: 1.4fr 0.8fr;
+    gap: 4px 24px;
+    margin-bottom: 12px;
+    padding: 16px 18px 14px 20px;
+    border: $border-width solid var(--teim-line);
+    border-radius: 12px;
+    background: var(--teim-card);
+    box-shadow: inset 4px 0 0 var(--profit, #0c7a72);
+
+    span {
+        display: block;
+        color: var(--teim-muted);
+        font-size: $o-font-size-base-smaller;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    strong {
+        display: block;
+        margin-top: 2px;
+        color: var(--profit, #0c7a72);
+        font-size: $h3-font-size;
+        font-weight: $font-weight-bold;
+        line-height: 1.15;
+    }
+}
+
+.o_teim_profit_up { --profit: #0c7a72; }
+.o_teim_profit_down { --profit: #b42318; }
+
+.o_teim_profit_track {
+    grid-column: 1 / -1;
+    height: 6px;
+    margin-top: 8px;
+    overflow: hidden;
+    border-radius: $border-radius-pill;
+    background: $o-gray-200;
+
+    span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--profit, #0c7a72);
+    }
+}
+
+.o_teim_stage,
+.o_teim_mini {
+    padding: map-get($spacers, 2);
+    border: $border-width solid var(--teim-line);
+    border-radius: $border-radius;
+    background: $o-gray-100;
+    text-align: left;
+}
+
+.o_teim_finance_card {
+    position: relative;
+    padding: 14px 14px 12px 16px;
+    overflow: hidden;
+    border: $border-width solid var(--teim-line);
+    border-radius: 12px;
+    background: var(--teim-card);
+    text-align: left;
+    box-shadow: inset 4px 0 0 var(--finance, #{$o-gray-400});
+
+    em {
+        display: block;
+        margin-top: 6px;
+        color: var(--teim-muted);
+        font-size: $o-font-size-base-smaller;
+        font-style: normal;
+    }
+}
+
+.o_teim_finance_contract { --finance: #3d5a80; }
+.o_teim_finance_invoiced { --finance: #0c7a72; }
+.o_teim_finance_cost { --finance: #c47b2b; }
+.o_teim_finance_material { --finance: #3d5a80; }
+.o_teim_finance_other { --finance: #714B67; }
+.o_teim_finance_period { --finance: #6b7280; }
+
+.o_teim_finance_managers { margin-top: 16px; }
+
+.o_teim_stage {
+    position: relative;
+    padding: 14px 14px 12px 16px;
+    overflow: hidden;
+    background: var(--teim-card);
+    cursor: pointer;
+
+    &::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 4px;
+        background: var(--stage, #{$o-gray-400});
+    }
+
+    &:hover { border-color: var(--stage, var(--teim-line)); }
+}
+
+.o_teim_stage_installation { --stage: #3d5a80; }
+.o_teim_stage_testing { --stage: #c47b2b; }
+.o_teim_stage_handover { --stage: #714B67; }
+.o_teim_stage_warranty { --stage: #0c7a72; }
+
+.o_teim_stage_empty {
+    .o_teim_stage_count,
+    .o_teim_stage_track span { opacity: 0.45; }
+}
+
+.o_teim_stage_track {
+    display: block;
+    height: 4px;
+    margin-top: 10px;
+    overflow: hidden;
+    border-radius: $border-radius-pill;
+    background: $o-gray-200;
+
+    span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--stage, #{$o-enterprise-color});
+    }
+}
+
+.o_teim_stage_label,
+.o_teim_mini span,
+.o_teim_finance_card span {
+    display: block;
+    color: var(--teim-muted);
+    font-size: $o-font-size-base-smaller;
+}
+
+.o_teim_stage_count,
+.o_teim_mini strong,
+.o_teim_finance_card strong {
+    display: block;
+    margin-top: 0.1rem;
+    font-size: $h4-font-size;
+    font-weight: $font-weight-bold;
+}
+
+.o_teim_stage_meta {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    color: var(--teim-muted);
+    font-size: $o-font-size-base-smaller;
+}
+
+.o_teim_delayed {
+    color: var(--teim-amber);
+    font-weight: $font-weight-bold;
+}
+
+.o_teim_split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.o_teim_chart {
+    height: 280px;
+}
+
+.o_teim_chart_short { height: 220px; margin-top: 12px; }
+
+.o_teim_progress_list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.o_teim_progress {
+    padding: map-get($spacers, 2);
+    border: $border-width solid var(--teim-line);
+    border-radius: $border-radius;
+    background: $o-gray-100;
+    text-align: left;
+
+    &:hover { background: $o-gray-200; }
+}
+
+.o_teim_progress_top,
+.o_teim_progress_meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: $o-font-size-base-small;
+}
+
+.o_teim_progress_meta {
+    margin-top: 6px;
+    color: var(--teim-muted);
+    font-size: $o-font-size-base-smaller;
+}
+
+.o_teim_bar,
+.o_teim_table_bar {
+    display: block;
+    height: 7px;
+    margin-top: 8px;
+    overflow: hidden;
+    border-radius: $border-radius-pill;
+    background: $o-gray-300;
+}
+
+.o_teim_bar_fill,
+.o_teim_table_bar span {
+    display: block;
+    height: 100%;
+    background: var(--teim-teal);
+}
+
+.o_teim_table_bar {
+    display: inline-block;
+    width: 72px;
+    margin: 0 8px 0 0;
+    vertical-align: middle;
+}
+
+.o_teim_attention {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 10px;
+        align-items: center;
+        padding: 10px 0;
+        border-top: 1px solid var(--teim-line);
+    }
+
+    strong { display: block; font-size: $o-font-size-base; font-weight: $font-weight-bold; }
+    p { margin: 0.1rem 0 0; color: var(--teim-muted); font-size: $o-font-size-base-smaller; }
+}
+
+.o_teim_chip,
+.o_teim_badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: $border-radius-pill;
+    background: $o-gray-200;
+    color: $o-gray-800;
+    font-size: $o-font-size-base-smaller;
+    font-weight: $font-weight-bold;
+}
+
+.o_teim_chip_due,
+.o_teim_badge_delayed {
+    background: rgba(#997404, 0.15);
+    color: var(--teim-amber);
+}
+
+.o_teim_chip_urgent {
+    margin-left: 6px;
+    background: rgba(#dc3545, 0.15);
+    color: #b02a37;
+}
+
+.o_teim_row_urgent td {
+    background: rgba(#dc3545, 0.08);
+}
+
+.o_teim_badge_installation,
+.o_teim_badge_testing { background: rgba(#017e84, 0.12); color: var(--teim-blue); }
+.o_teim_badge_warranty,
+.o_teim_badge_handover { background: rgba($o-enterprise-color, 0.12); color: var(--teim-teal); }
+.o_teim_badge + .o_teim_badge { margin-left: 4px; }
+
+.o_teim_table_wrap { overflow-x: auto; }
+
+.o_teim_table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th, td {
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--teim-line);
+        text-align: left;
+        vertical-align: middle;
+        font-size: $o-font-size-base-small;
+        white-space: nowrap;
+    }
+
+    th button {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--teim-muted);
+        font-size: $o-font-size-base-small;
+        font-weight: $font-weight-bold;
+    }
+}
+
+.o_teim_link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: $link-color;
+    font-weight: $font-weight-bold;
+}
+
+.o_teim_table_tools {
+    display: flex;
+    gap: 8px;
+
+    input {
+        min-width: 220px;
+    }
+}
+
+.o_teim_pager {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 0.5rem;
+    color: var(--teim-muted);
+    font-size: $o-font-size-base-small;
+}
+
+.o_teim_note { margin: 0.5rem 0 0; font-size: $o-font-size-base-small; }
+
+.o_teim_filter_note { margin: 0 0 12px; }
+
+.o_teim_empty,
+.o_teim_skeleton { padding: 12px 0 24px; }
+
+.o_teim_skeleton_line,
+.o_teim_skeleton_card {
+    border-radius: $border-radius;
+    background: linear-gradient(90deg, #e8edf1 25%, #f7f9fa 37%, #e8edf1 63%);
+    background-size: 400% 100%;
+    animation: teim-shimmer 1.4s ease infinite;
+}
+
+.o_teim_skeleton_title {
+    width: 280px;
+    height: 28px;
+    margin-bottom: 16px;
+}
+
+.o_teim_skeleton_card { height: 92px; }
+
+.o_teim_mini_static { cursor: default; }
+
+@keyframes teim-shimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: 0 0; }
+}
+
+@media (max-width: 1200px) {
+    .o_teim_kpi_grid,
+    .o_teim_stage_grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .o_teim_split,
+    .o_teim_progress_list,
+    .o_teim_mini_grid { grid-template-columns: 1fr; }
+    .o_teim_finance_grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+    .o_teim_dashboard { padding: 12px; }
+    .o_teim_header,
+    .o_teim_panel_head,
+    .o_teim_attention li,
+    .o_teim_table_tools { display: block; }
+    .o_teim_kpi_grid,
+    .o_teim_stage_grid,
+    .o_teim_finance_grid { grid-template-columns: 1fr; }
+    .o_teim_profit_hero { grid-template-columns: 1fr; }
+    .o_teim_header_copy h1 { font-size: $h4-font-size; }
+    .o_teim_attention li button { margin-top: 8px; }
+}

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_handover_list" model="ir.ui.view">
+        <field name="name">teim.handover.list</field>
+        <field name="model">teim.handover</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="elevator_project_id"/>
+                <field name="partner_id"/>
+                <field name="handover_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_handover_form" model="ir.ui.view">
+        <field name="name">teim.handover.form</field>
+        <field name="model">teim.handover</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm" type="object" string="Confirm Handover"
+                            invisible="state != 'draft'" class="btn-primary"/>
+                    <button name="action_send_sign_request" type="object" string="Send for Signature"
+                            invisible="state != 'draft'" class="btn-primary"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name" readonly="1"/>
+                            <field name="elevator_project_id"/>
+                            <field name="partner_id"/>
+                            <field name="handover_date"/>
+                        </group>
+                    </group>
+                    <group string="Documents">
+                        <field name="handover_certificate"/>
+                        <field name="as_built_docs"/>
+                        <field name="manuals"/>
+                        <field name="warranty_certificate"/>
+                        <field name="maintenance_instructions"/>
+                        <field name="spare_parts_list"/>
+                        <field name="training_record"/>
+                    </group>
+                    <group string="Acceptance">
+                        <field name="customer_acceptance_signature" widget="signature"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_handover_action" model="ir.actions.act_window">
+        <field name="name">Handovers</field>
+        <field name="res_model">teim.handover</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+</odoo>

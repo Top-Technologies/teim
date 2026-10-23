@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_commissioning_certificate_list" model="ir.ui.view">
+        <field name="name">teim.commissioning.certificate.list</field>
+        <field name="model">teim.commissioning.certificate</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="round"/>
+                <field name="elevator_project_id"/>
+                <field name="partner_id"/>
+                <field name="test_date"/>
+                <field name="test_stage"/>
+                <field name="test_results_summary"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_commissioning_certificate_form" model="ir.ui.view">
+        <field name="name">teim.commissioning.certificate.form</field>
+        <field name="model">teim.commissioning.certificate</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start_testing" type="object" string="Start Testing"
+                            invisible="state != 'draft'" class="btn-primary"/>
+                    <button name="action_mark_failed" type="object" string="Failed"
+                            invisible="state not in ('testing', 're_test')"/>
+                    <button name="action_schedule_retest" type="object" string="Schedule Re-Test"
+                            invisible="state == 'failed'"/>
+                    <button name="action_mark_passed" type="object" string="Mark Passed"
+                            invisible="state not in ('testing', 're_test')" class="btn-primary"/>
+                    <button name="action_approve" type="object" string="Approve"
+                            invisible="state != 'passed'" class="btn-primary"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,testing,failed,re_test,passed,approved"/>
+                </header>
+                <sheet>
+                    <group string="Test Record">
+                        <group>
+                            <field name="round"/>
+                            <field name="task_id"/>
+                            <field name="lift_unit"/>
+                            <field name="commission_no"/>
+                            <field name="test_stage" readonly="1"/>
+                            <field name="test_date"/>
+                            <field name="engineer_id" string="Tested By"/>
+                        </group>
+                        <group>
+                            <field name="installer_id"/>
+                            <field name="iteration"/>
+                            <field name="test_results_summary"/>
+                            <field name="return_stage" invisible="test_results_summary != 'fail'"/>
+                            <field name="signed_report_ids" widget="many2many_binary"/>
+                            <field name="approved_by_id"/>
+                            <field name="approved_date"/>
+                        </group>
+                    </group>
+                    <group string="Header">
+                        <group>
+                            <field name="name" readonly="1"/>
+                            <field name="elevator_project_id"/>
+                            <field name="partner_id"/>
+                            <field name="site_name"/>
+                            <field name="model" widget="selection"/>
+                        </group>
+                        <group>
+                            <field name="capacity_kg"/>
+                            <field name="capacity_persons"/>
+                            <field name="speed_ms"/>
+                            <field name="floors"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Mechanical test" name="mechanical_test" invisible="round != 'first'">
+                            <field name="mechanical_checklist_item_ids">
+                                <list editable="bottom" create="false" delete="false">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="test_stage"/>
+                                    <field name="area"/>
+                                    <field name="name" string="Check Item"/>
+                                    <field name="pass_value"/>
+                                    <field name="is_critical"/>
+                                    <field name="schindler_reference"/>
+                                    <field name="result" widget="badge"
+                                           decoration-success="result == 'pass'"
+                                           decoration-danger="result == 'fail'"
+                                           decoration-muted="result == 'na'"/>
+                                    <field name="note" string="Comment"/>
+                                    <field name="photo_ids" widget="many2many_binary"/>
+                                    <field name="task_id" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Electrical test" name="electrical_test" invisible="round != 'second'">
+                            <field name="electrical_checklist_item_ids">
+                                <list editable="bottom" create="false" delete="false">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="test_stage"/>
+                                    <field name="area"/>
+                                    <field name="name" string="Check Item"/>
+                                    <field name="pass_value"/>
+                                    <field name="is_critical"/>
+                                    <field name="schindler_reference"/>
+                                    <field name="result" widget="badge"
+                                           decoration-success="result == 'pass'"
+                                           decoration-danger="result == 'fail'"
+                                           decoration-muted="result == 'na'"/>
+                                    <field name="note" string="Comment"/>
+                                    <field name="photo_ids" widget="many2many_binary"/>
+                                    <field name="task_id" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="SIAS / CPSI" name="cpsi_test" invisible="round != 'audit'">
+                            <field name="acceptance_checklist_item_ids">
+                                <list editable="bottom" create="false" delete="false">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="test_stage"/>
+                                    <field name="area"/>
+                                    <field name="name" string="Check Item"/>
+                                    <field name="pass_value"/>
+                                    <field name="is_critical"/>
+                                    <field name="schindler_reference"/>
+                                    <field name="result" widget="badge"
+                                           decoration-success="result == 'pass'"
+                                           decoration-danger="result == 'fail'"
+                                           decoration-muted="result == 'na'"/>
+                                    <field name="note" string="Comment"/>
+                                    <field name="photo_ids" widget="many2many_binary"/>
+                                    <field name="task_id" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                    <group string="Test Results">
+                        <group>
+                            <field name="safety_test"/>
+                            <field name="safety_test_note"/>
+                            <field name="load_test"/>
+                            <field name="load_test_note"/>
+                            <field name="emergency_test"/>
+                            <field name="emergency_test_note"/>
+                        </group>
+                        <group>
+                            <field name="door_operation_test"/>
+                            <field name="door_operation_test_note"/>
+                            <field name="power_failure_test"/>
+                            <field name="power_failure_test_note"/>
+                            <field name="final_inspection"/>
+                            <field name="final_inspection_note"/>
+                        </group>
+                    </group>
+                    <group string="Sign-off">
+                        <group>
+                            <field name="engineer_id"/>
+                            <field name="engineer_signature" widget="signature"/>
+                        </group>
+                        <group>
+                            <field name="customer_representative_id"/>
+                            <field name="customer_signature" widget="signature"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_commissioning_certificate_action" model="ir.actions.act_window">
+        <field name="name">Testing &amp; Commissioning</field>
+        <field name="res_model">teim.commissioning.certificate</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+</odoo>

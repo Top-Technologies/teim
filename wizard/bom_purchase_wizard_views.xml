@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_bom_purchase_wizard_form" model="ir.ui.view">
+        <field name="name">teim.bom.purchase.wizard.form</field>
+        <field name="model">teim.bom.purchase.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Generate Purchase Order">
+                <group>
+                    <field name="elevator_project_id" readonly="1"/>
+                    <field name="partner_id"/>
+                    <field name="bom_line_ids" widget="many2many_tags"/>
+                </group>
+                <footer>
+                    <button name="action_create_purchase_order" type="object"
+                            string="Create PO" class="btn-primary"/>
+                    <button string="Cancel" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

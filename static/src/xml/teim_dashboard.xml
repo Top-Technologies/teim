@@ -1,0 +1,428 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="teim.TeimDashboard">
+        <div class="o_teim_dashboard o_action" t-att-class="{ 'o_teim_is_refreshing': state.refreshing }">
+            <t t-if="state.loading">
+                <div class="o_teim_skeleton">
+                    <div class="o_teim_skeleton_line o_teim_skeleton_title"/>
+                    <div class="o_teim_kpi_grid">
+                        <div class="o_teim_skeleton_card" t-foreach="[1,2,3,4,5,6,7,8]" t-as="card" t-key="card"/>
+                    </div>
+                </div>
+            </t>
+            <t t-elif="state.error">
+                <div class="o_teim_empty">
+                    <p>The dashboard could not be loaded.</p>
+                    <button type="button" class="btn btn-primary" t-on-click="() => this.load(true)">Try again</button>
+                </div>
+            </t>
+            <t t-else="">
+                <header class="o_teim_header">
+                    <div class="o_teim_header_copy">
+                        <p class="o_teim_kicker">
+                            <span t-esc="greeting"/>
+                            <span class="o_teim_role" t-esc="roleLabel"/>
+                        </p>
+                        <h1>Elevator Operations Dashboard</h1>
+                        <p class="o_teim_subtitle">Monitor projects, installation progress, quality, commissioning, warranty, and service operations.</p>
+                    </div>
+                    <div class="o_teim_header_tools">
+                        <div class="o_teim_today">
+                            <i class="fa fa-calendar-o" aria-hidden="true"/>
+                            <span t-esc="formatDate(state.data.meta.today)"/>
+                        </div>
+                        <label class="o_teim_field">
+                            <span>From</span>
+                            <input class="form-control form-control-sm" type="date" t-model="state.dateFrom"/>
+                        </label>
+                        <label class="o_teim_field">
+                            <span>To</span>
+                            <input class="form-control form-control-sm" type="date" t-model="state.dateTo"/>
+                        </label>
+                        <label class="o_teim_field" t-if="state.data.meta.companies.length &gt; 1">
+                            <span>Company</span>
+                            <select class="form-select form-select-sm" t-model="state.companyId">
+                                <option value="">All companies</option>
+                                <t t-foreach="state.data.meta.companies" t-as="company" t-key="company.id">
+                                    <option t-att-value="company.id" t-esc="company.name"/>
+                                </t>
+                            </select>
+                        </label>
+                        <button type="button" class="btn btn-secondary btn-sm" t-on-click="applyFilters">Apply</button>
+                        <button type="button" class="btn btn-primary btn-sm o_teim_refresh" t-on-click="() => this.load(false)">
+                            <i class="fa fa-refresh" aria-hidden="true"/> Refresh
+                        </button>
+                    </div>
+                </header>
+                <p class="o_teim_note o_teim_filter_note">The date range applies to Creation and warranty start, service requests created in the period, and Costs in selected period. Every other figure is the current portfolio.</p>
+
+                <section class="o_teim_kpi_grid">
+                    <button type="button" class="o_teim_kpi" t-foreach="state.data.kpis" t-as="kpi" t-key="kpi.key" t-on-click="() => this.openKpi(kpi)">
+                        <span t-attf-class="o_teim_kpi_icon o_teim_accent_{{kpi.accent}}">
+                            <i t-attf-class="fa {{kpi.icon}}" aria-hidden="true"/>
+                        </span>
+                        <span class="o_teim_kpi_copy">
+                            <span class="o_teim_kpi_label" t-esc="kpi.label"/>
+                            <span class="o_teim_kpi_value" t-esc="kpi.value"/>
+                            <span class="o_teim_kpi_hint" t-esc="kpi.hint"/>
+                        </span>
+                    </button>
+                </section>
+
+                <section class="o_teim_panel">
+                    <div class="o_teim_panel_head">
+                        <div>
+                            <h2>Project lifecycle</h2>
+                            <p>Where elevator projects sit in the current workflow.</p>
+                        </div>
+                    </div>
+                    <div class="o_teim_lifecycle_bar" t-if="hasStatusChart()">
+                        <t t-foreach="state.data.lifecycle" t-as="stage" t-key="stage.key">
+                            <button type="button"
+                                t-if="stage.count"
+                                t-attf-class="o_teim_lifecycle_seg o_teim_stage_{{stage.key}}"
+                                t-attf-style="flex: {{stage.count}} 1 0"
+                                t-attf-title="{{stage.label}} · {{stage.count}} · {{stage.percent}}%"
+                                t-on-click="() => this.openStage(stage)">
+                                <span t-esc="stage.label"/>
+                                <strong t-esc="stage.count"/>
+                            </button>
+                        </t>
+                    </div>
+                    <div class="o_teim_stage_grid">
+                        <button type="button"
+                            t-foreach="state.data.lifecycle"
+                            t-as="stage"
+                            t-key="stage.key"
+                            t-attf-class="o_teim_stage o_teim_stage_{{stage.key}} {{stage.count ? '' : 'o_teim_stage_empty'}}"
+                            t-on-click="() => this.openStage(stage)">
+                            <span class="o_teim_stage_label" t-esc="stage.label"/>
+                            <span class="o_teim_stage_count" t-esc="stage.count"/>
+                            <span class="o_teim_stage_meta">
+                                <span t-esc="stage.percent + '%'"/>
+                                <t t-if="stage.delayed">
+                                    <span class="o_teim_delayed" t-on-click.stop="() => this.openDelayed(stage)">
+                                        <t t-esc="stage.delayed"/> delayed
+                                    </span>
+                                </t>
+                            </span>
+                            <span class="o_teim_stage_track">
+                                <span t-attf-style="width: {{stage.percent}}%"/>
+                            </span>
+                        </button>
+                    </div>
+                    <p class="o_teim_note" t-if="!hasStatusChart()">No elevator projects are visible for the companies you can access.</p>
+                </section>
+
+                <section class="o_teim_split">
+                    <article class="o_teim_panel">
+                        <div class="o_teim_panel_head">
+                            <div>
+                                <h2>Project status</h2>
+                                <p>Current stage distribution.</p>
+                            </div>
+                        </div>
+                        <div class="o_teim_chart" t-if="hasStatusChart()">
+                            <canvas t-ref="statusChart"/>
+                        </div>
+                        <p class="o_teim_note" t-else="">No projects to chart yet.</p>
+                    </article>
+                    <article class="o_teim_panel">
+                        <div class="o_teim_panel_head">
+                            <div>
+                                <h2>Schedule and maintenance</h2>
+                                <p>Each project is counted once: delayed, then maintenance coverage, then work still in progress.</p>
+                            </div>
+                        </div>
+                        <div class="o_teim_chart" t-if="hasScheduleChart()">
+                            <canvas t-ref="scheduleChart"/>
+                        </div>
+                        <p class="o_teim_note" t-else="">No delayed, in-progress, or maintenance projects to chart yet.</p>
+                    </article>
+                </section>
+
+                <section class="o_teim_panel">
+                        <div class="o_teim_panel_head">
+                            <div>
+                                <h2>Creation and warranty start</h2>
+                                <p>Projects created in the selected range, and projects whose warranty start date falls in that range.</p>
+                            </div>
+                        </div>
+                        <div class="o_teim_chart" t-if="hasTrendChart()">
+                            <canvas t-ref="trendChart"/>
+                        </div>
+                        <p class="o_teim_note" t-else="">No projects were created or had a warranty start in this period.</p>
+                </section>
+
+                <section class="o_teim_panel" t-if="state.data.installation.groups.length">
+                    <div class="o_teim_panel_head">
+                        <div>
+                            <h2>Installation progress</h2>
+                            <p>
+                                Average project progress <t t-esc="state.data.installation.average_progress"/>%.
+                                <t t-if="state.data.installation.material_availability !== false &amp;&amp; state.data.installation.material_availability !== null">
+                                    Material availability <t t-esc="state.data.installation.material_availability"/>%.
+                                </t>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="o_teim_progress_list">
+                        <button type="button" class="o_teim_progress" t-foreach="state.data.installation.groups" t-as="group" t-key="group.key" t-on-click="() => this.openInstall(group)">
+                            <span class="o_teim_progress_top">
+                                <span t-esc="group.label"/>
+                                <span t-esc="group.percent + '%'"/>
+                            </span>
+                            <span class="o_teim_bar">
+                                <span class="o_teim_bar_fill" t-attf-style="width: {{group.percent}}%"/>
+                            </span>
+                            <span class="o_teim_progress_meta">
+                                <span><t t-esc="group.completed"/> done</span>
+                                <span><t t-esc="group.pending"/> pending</span>
+                                <span t-if="group.attention"><t t-esc="group.attention"/> blocked</span>
+                                <span><t t-esc="group.total"/> total</span>
+                            </span>
+                        </button>
+                    </div>
+                </section>
+
+                <section class="o_teim_split">
+                    <article class="o_teim_panel">
+                        <div class="o_teim_panel_head">
+                            <div>
+                                <h2>Needs your attention</h2>
+                                <p>Overdue items are dated and still open. Other rows are waiting for the next step.</p>
+                            </div>
+                        </div>
+                        <ul class="o_teim_attention" t-if="state.data.attention.length">
+                            <li t-foreach="state.data.attention" t-as="item" t-key="item.key">
+                                <div>
+                                    <strong t-esc="item.title"/>
+                                    <p>
+                                        <span t-esc="item.reference"/>
+                                        <t t-if="item.project"> · <t t-esc="item.project"/></t>
+                                        <t t-if="item.owner"> · <t t-esc="item.owner"/></t>
+                                        <t t-if="item.deadline"> · <t t-esc="formatDate(item.deadline)"/></t>
+                                    </p>
+                                </div>
+                                <span t-attf-class="o_teim_chip {{item.overdue ? 'o_teim_chip_due' : ''}}" t-esc="item.overdue ? 'Overdue' : item.status"/>
+                                <button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.openAttention(item)">Open</button>
+                            </li>
+                        </ul>
+                        <p class="o_teim_note" t-else="">Nothing in your visible records needs attention right now.</p>
+                    </article>
+                    <article class="o_teim_panel">
+                        <div class="o_teim_panel_head">
+                            <div>
+                                <h2>Maintenance and warranty</h2>
+                                <p>Open service work is the current backlog, with urgent rows first. The chart counts requests created in the selected date range. Contract and warranty windows use the stored dates.</p>
+                            </div>
+                        </div>
+                        <div class="o_teim_mini_grid">
+                            <button type="button" class="o_teim_mini" t-on-click="openWarranty">
+                                <span>Under warranty</span>
+                                <strong t-esc="state.data.maintenance.warranty_projects"/>
+                            </button>
+                            <button type="button" class="o_teim_mini" t-on-click="openCpsi">
+                                <span>CPSI due</span>
+                                <strong t-esc="state.data.maintenance.cpsi_due"/>
+                            </button>
+                            <button type="button" class="o_teim_mini" t-on-click="openActiveContracts">
+                                <span>Active maintenance contracts</span>
+                                <strong t-esc="state.data.maintenance.active_contracts"/>
+                            </button>
+                            <button type="button" class="o_teim_mini" t-on-click="openActiveContracts">
+                                <span>Active contract value</span>
+                                <strong t-esc="state.data.maintenance.active_contract_value"/>
+                            </button>
+                            <button type="button" class="o_teim_mini" t-on-click="openMaintainedByOthers">
+                                <span>Under maintenance by others</span>
+                                <strong t-esc="state.data.maintenance.maintained_by_others"/>
+                            </button>
+                            <button type="button" class="o_teim_mini" t-foreach="state.data.maintenance.warranty_expiring or []" t-as="period" t-key="period.key" t-on-click="() => this.openMaintenanceWindow(period)">
+                                <span t-esc="period.label"/>
+                                <strong t-esc="period.count"/>
+                            </button>
+                            <button type="button" class="o_teim_mini" t-foreach="state.data.maintenance.contract_expiring or []" t-as="period" t-key="'contract-' + period.key" t-on-click="() => this.openMaintenanceWindow(period)">
+                                <span t-esc="period.label"/>
+                                <strong t-esc="period.count"/>
+                            </button>
+                            <button type="button" class="o_teim_mini" t-foreach="state.data.maintenance.cards or []" t-as="card" t-key="card.key" t-on-click="() => this.openMaintenance(card)">
+                                <span t-esc="card.label"/>
+                                <strong t-esc="card.value"/>
+                            </button>
+                        </div>
+                        <div class="o_teim_chart o_teim_chart_short" t-if="hasServiceChart()">
+                            <canvas t-ref="serviceChart"/>
+                        </div>
+                        <p class="o_teim_note" t-if="state.data.service and !hasServiceChart()">No service requests were created in this period.</p>
+                        <div class="o_teim_table_wrap" t-if="state.data.service and state.data.service.requests.length">
+                            <table class="o_teim_table">
+                                <thead>
+                                    <tr>
+                                        <th>Request</th>
+                                        <th>Project</th>
+                                        <th>Type</th>
+                                        <th>Status</th>
+                                        <th>Requested</th>
+                                        <th>Requested by</th>
+                                        <th/>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="state.data.service.requests" t-as="request" t-key="request.id" t-att-class="request.urgent ? 'o_teim_row_urgent' : ''">
+                                        <td>
+                                            <button type="button" class="o_teim_link" t-on-click="() => this.openRequest(request)" t-esc="request.name"/>
+                                        </td>
+                                        <td t-esc="request.project || '—'"/>
+                                        <td t-esc="request.type"/>
+                                        <td>
+                                            <span t-esc="request.status"/>
+                                            <span class="o_teim_chip o_teim_chip_urgent" t-if="request.urgent">Urgent</span>
+                                        </td>
+                                        <td t-esc="formatDate(request.requested) || '—'"/>
+                                        <td t-esc="request.requester || '—'"/>
+                                        <td><button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.openRequest(request)">Open</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="o_teim_note" t-elif="state.data.service">No open maintenance requests.</p>
+                    </article>
+                </section>
+
+                <section class="o_teim_panel">
+                    <div class="o_teim_panel_head">
+                        <div>
+                            <h2>Recent projects</h2>
+                            <p>These are the same elevator projects used in the rest of TEIM.</p>
+                        </div>
+                        <div class="o_teim_table_tools">
+                            <input class="form-control form-control-sm" type="search" placeholder="Search project, customer, or site" t-model="state.projectSearch" t-on-keydown="onSearchKeydown"/>
+                            <button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.reloadProjects(0)">Search</button>
+                        </div>
+                    </div>
+                    <div class="o_teim_table_wrap" t-att-class="{ 'o_teim_is_refreshing': state.projectsLoading }">
+                        <table class="o_teim_table" t-if="state.projects.records.length">
+                            <thead>
+                                <tr>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('name')">Project</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('site')">Site</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('customer')">Customer</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('state')">Stage</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('manager')">Project manager</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('progress')">Progress</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('end')">Planned end</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('warranty_end')">Warranty end</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('cpsi')">Next CPSI</button></th>
+                                    <th><button type="button" t-on-click="() => this.toggleSort('contract_end')">Contract end</button></th>
+                                    <th/>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="state.projects.records" t-as="project" t-key="project.id">
+                                    <td><button type="button" class="o_teim_link" t-on-click="() => this.openProject(project)" t-esc="project.name"/></td>
+                                    <td t-esc="project.site || '—'"/>
+                                    <td t-esc="project.customer"/>
+                                    <td>
+                                        <span t-attf-class="o_teim_badge o_teim_badge_{{project.state}}" t-esc="project.state_label"/>
+                                        <span class="o_teim_badge o_teim_badge_delayed" t-if="project.delayed">Delayed</span>
+                                    </td>
+                                    <td t-esc="project.manager || '—'"/>
+                                    <td>
+                                        <span class="o_teim_table_bar">
+                                            <span t-attf-style="width: {{project.progress}}%"/>
+                                        </span>
+                                        <span t-esc="project.progress + '%'"/>
+                                    </td>
+                                    <td t-esc="formatDate(project.end_date) || '—'"/>
+                                    <td t-esc="formatDate(project.warranty_end) || '—'"/>
+                                    <td t-esc="formatDate(project.next_cpsi) || '—'"/>
+                                    <td t-esc="formatDate(project.maintenance_contract_end) || '—'"/>
+                                    <td><button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.openProject(project)">Open</button></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p class="o_teim_note" t-else="">No elevator projects match this search.</p>
+                    </div>
+                    <div class="o_teim_pager">
+                        <span t-esc="projectPage"/>
+                        <button type="button" class="btn btn-secondary btn-sm" t-att-disabled="state.projects.offset === 0" t-on-click="previousPage">Previous</button>
+                        <button type="button" class="btn btn-secondary btn-sm" t-att-disabled="state.projects.offset + state.projects.limit &gt;= state.projects.total" t-on-click="nextPage">Next</button>
+                    </div>
+                </section>
+
+                <section class="o_teim_panel" t-if="state.data.finance">
+                    <div class="o_teim_panel_head">
+                        <div>
+                            <h2>Profitability</h2>
+                            <p>
+                                Totals are in <t t-esc="state.data.finance.currency"/>.
+                                Profit is invoiced revenue, or the contract value when nothing is invoiced yet, minus project cost.
+                            </p>
+                        </div>
+                    </div>
+                    <div t-attf-class="o_teim_profit_hero {{ state.data.finance.margin &lt; 0 ? 'o_teim_profit_down' : 'o_teim_profit_up' }}">
+                        <div>
+                            <span>Profit</span>
+                            <strong t-esc="state.data.finance.profit"/>
+                        </div>
+                        <div>
+                            <span>Margin</span>
+                            <strong t-esc="state.data.finance.margin + '%'"/>
+                        </div>
+                        <div class="o_teim_profit_track" title="Margin">
+                            <span t-attf-style="width: {{ this.clampPercent(state.data.finance.margin) }}%"/>
+                        </div>
+                    </div>
+                    <div class="o_teim_finance_grid">
+                        <div class="o_teim_finance_card o_teim_finance_contract">
+                            <span>Contract value</span>
+                            <strong t-esc="state.data.finance.contract"/>
+                        </div>
+                        <div class="o_teim_finance_card o_teim_finance_invoiced">
+                            <span>Invoiced revenue</span>
+                            <strong t-esc="state.data.finance.invoiced"/>
+                        </div>
+                        <div class="o_teim_finance_card o_teim_finance_cost">
+                            <span>Project cost</span>
+                            <strong t-esc="state.data.finance.cost"/>
+                        </div>
+                        <div class="o_teim_finance_card o_teim_finance_material">
+                            <span>Materials and equipment</span>
+                            <strong t-esc="state.data.finance.material"/>
+                        </div>
+                        <div class="o_teim_finance_card o_teim_finance_other">
+                            <span>Other costs</span>
+                            <strong t-esc="state.data.finance.other"/>
+                        </div>
+                        <div class="o_teim_finance_card o_teim_finance_period">
+                            <span>Costs in selected period</span>
+                            <strong t-esc="state.data.finance.period_cost"/>
+                            <em>Shown separately from the portfolio total</em>
+                        </div>
+                    </div>
+                    <table class="o_teim_table o_teim_finance_managers" t-if="state.data.finance.managers.length">
+                        <thead>
+                            <tr>
+                                <th>Project manager</th>
+                                <th>Projects</th>
+                                <th>On-time handover rate</th>
+                                <th>Profit</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="state.data.finance.managers" t-as="manager" t-key="manager_index">
+                                <td t-esc="manager.name"/>
+                                <td t-esc="manager.projects"/>
+                                <td t-esc="manager.on_time_rate + '%'"/>
+                                <td t-esc="manager.profit"/>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
+            </t>
+        </div>
+    </t>
+
+</templates>

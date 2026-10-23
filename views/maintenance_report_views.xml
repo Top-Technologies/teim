@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_maintenance_report_list" model="ir.ui.view">
+        <field name="name">teim.elevator.project.maintenance.report.list</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="arch" type="xml">
+            <list string="Maintenance Report"
+                  class="o_teim_maintenance_report"
+                  editable="bottom"
+                  create="false"
+                  delete="false"
+                  open_form_view="true">
+                <field name="currency_id" column_invisible="1"/>
+                <field name="site_name" string="Project Name"/>
+                <field name="partner_id" string="First Client with Tana"/>
+                <field name="product_imported_by_id" string="Product Imported By" optional="show"/>
+                <field name="owner_id" string="Tana Final Contact With" optional="show"/>
+                <field name="commission_no" string="commission no" optional="show"/>
+                <field name="name" string="id" readonly="1"/>
+                <field name="brand" string="brand" optional="show" widget="selection"/>
+                <field name="model" string="model" optional="show" widget="selection"/>
+                <field name="location" string="location" optional="show"/>
+                <field name="territory_id" string="Territory" optional="show"/>
+                <field name="warranty_start_date" string="warranty start date" readonly="1" optional="show"/>
+                <field name="maintenance_start_date" string="maintenance contract Start date" readonly="1"/>
+                <field name="maintenance_agreement_end_date" string="maintenance contract end date" readonly="1"/>
+                <field name="maintenance_agreement_price" string="Contract Value ETB" sum="Total" readonly="1"/>
+                <field name="under_contract" string="under contract" readonly="1"/>
+                <field name="under_maintenance" string="under maintenance" readonly="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_maintenance_report_search" model="ir.ui.view">
+        <field name="name">teim.elevator.project.maintenance.report.search</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="site_name" string="Project Name"/>
+                <field name="partner_id" string="First Client with Tana"/>
+                <field name="product_imported_by_id" string="Product Imported By"/>
+                <field name="owner_id" string="Tana Final Contact With"/>
+                <field name="commission_no"/>
+                <field name="name" string="id"/>
+                <field name="brand"/>
+                <field name="model"/>
+                <field name="location"/>
+                <field name="territory_id" string="Territory"/>
+                <filter name="under_contract" string="under contract"
+                        domain="[('under_contract', '=', True)]"/>
+                <filter name="under_maintenance" string="under maintenance"
+                        domain="[('under_maintenance', '=', True)]"/>
+                <filter name="under_installation" string="Under Installation"
+                        domain="[('under_installation', '=', True)]"/>
+                <filter name="under_warranty" string="Under Warranty"
+                        domain="[('under_warranty', '=', True)]"/>
+                <group>
+                    <filter name="group_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="teim_maintenance_report_action" model="ir.actions.act_window">
+        <field name="name">Maintenance Report</field>
+        <field name="res_model">teim.elevator.project</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="teim_maintenance_report_search"/>
+    </record>
+
+    <record id="teim_maintenance_report_action_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="teim_maintenance_report_list"/>
+        <field name="act_window_id" ref="teim_maintenance_report_action"/>
+    </record>
+
+    <record id="teim_maintenance_report_action_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="2"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="teim_elevator_project_form"/>
+        <field name="act_window_id" ref="teim_maintenance_report_action"/>
+    </record>
+
+</odoo>

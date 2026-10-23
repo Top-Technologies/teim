@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="web.SignatureField" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_signature_empty')]/svg" position="replace">
+            <svg/>
+        </xpath>
+    </t>
+</templates>

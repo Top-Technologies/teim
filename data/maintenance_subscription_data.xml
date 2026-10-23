@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="plan_maintenance_monthly" model="sale.subscription.plan">
+            <field name="name">TEIM Monthly Maintenance</field>
+            <field name="billing_period_value">1</field>
+            <field name="billing_period_unit">month</field>
+        </record>
+
+        <record id="product_elevator_maintenance" model="product.template">
+            <field name="name">Elevator Maintenance</field>
+            <field name="type">service</field>
+            <field name="recurring_invoice" eval="True"/>
+            <field name="invoice_policy">order</field>
+            <field name="sale_ok" eval="True"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0.0</field>
+        </record>
+    </data>
+</odoo>

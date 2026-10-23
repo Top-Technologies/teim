@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_maintenance_agreement_list" model="ir.ui.view">
+        <field name="name">teim.maintenance.agreement.list</field>
+        <field name="model">teim.maintenance.agreement</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="elevator_project_id"/>
+                <field name="partner_id"/>
+                <field name="territory_id"/>
+                <field name="fee"/>
+                <field name="subscription_status" widget="badge"
+                       decoration-success="subscription_status == 'active'"
+                       decoration-warning="subscription_status == 'suspended'"/>
+                <field name="contract_signed"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'active'"
+                       decoration-warning="state == 'suspended'"
+                       decoration-info="state == 'received'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_maintenance_agreement_form" model="ir.ui.view">
+        <field name="name">teim.maintenance.agreement.form</field>
+        <field name="model">teim.maintenance.agreement</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm_subscription" type="object"
+                            string="Confirm Subscription"
+                            class="btn-primary"
+                            invisible="state != 'received'"/>
+                    <button name="action_contract_signed" type="object"
+                            string="Contract Signed"
+                            class="btn-primary"
+                            invisible="contract_signed or state == 'active'"/>
+                    <button name="action_contract_not_signed" type="object"
+                            string="Contract Not Signed"
+                            invisible="not contract_signed or state == 'received'"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="received,suspended,active"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_subscription" type="object"
+                                class="oe_stat_button" icon="fa-refresh"
+                                invisible="not sale_order_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Subscription</span>
+                            </div>
+                        </button>
+                        <button name="action_view_invoices" type="object"
+                                class="oe_stat_button" icon="fa-pencil-square-o"
+                                invisible="invoice_count == 0">
+                            <field name="invoice_count" widget="statinfo" string="Invoices"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Agreement">
+                            <field name="elevator_project_id" readonly="state != 'received'"/>
+                            <field name="partner_id"/>
+                            <field name="territory_id"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="fee" readonly="state != 'received'"/>
+                            <field name="duration_months" readonly="state != 'received'"/>
+                        </group>
+                        <group string="Subscription">
+                            <field name="sale_order_id"/>
+                            <field name="subscription_status"/>
+                            <field name="contract_signed"/>
+                            <field name="sign_request_id" groups="sign.group_sign_user"/>
+                            <field name="maintenance_start_date"/>
+                            <field name="start_date"/>
+                            <field name="end_date"/>
+                            <field name="invoice_count" invisible="1"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_maintenance_agreement_action" model="ir.actions.act_window">
+        <field name="name">Maintenance Agreements</field>
+        <field name="res_model">teim.maintenance.agreement</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+</odoo>

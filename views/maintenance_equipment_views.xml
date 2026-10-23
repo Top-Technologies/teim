@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="hr_equipment_view_form_teim" model="ir.ui.view">
+        <field name="name">maintenance.equipment.form.teim</field>
+        <field name="model">maintenance.equipment</field>
+        <field name="inherit_id" ref="maintenance.hr_equipment_view_form"/>
+        <field name="arch" type="xml">
+            <field name="warranty_date" position="before">
+                <field name="teim_end_of_production_date" invisible="not teim_elevator_project_id"/>
+                <field name="warranty_start_date"/>
+            </field>
+            <field name="serial_no" position="after">
+                <field name="teim_service_status"/>
+                <field name="teim_location" invisible="not teim_elevator_project_id"/>
+                <field name="teim_customer_id" invisible="not teim_elevator_project_id"/>
+                <field name="teim_next_preventive_date" readonly="1" invisible="not teim_elevator_project_id"/>
+                <field name="teim_elevator_project_id" invisible="not teim_elevator_project_id"/>
+            </field>
+        </field>
+    </record>
+
+</odoo>

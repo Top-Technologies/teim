@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="crm_lead_view_form_elevator" model="ir.ui.view">
+        <field name="name">crm.lead.form.elevator</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_vendor_quotations" type="object"
+                        class="oe_stat_button" icon="fa-credit-card"
+                        invisible="not is_elevator_crm or teim_purchase_order_count == 0">
+                    <field name="teim_purchase_order_count" widget="statinfo" string="Vendor Quotations"/>
+                </button>
+                <button name="action_create_elevator_project" type="object"
+                        class="oe_stat_button" icon="fa-building"
+                        invisible="teim_elevator_project_count == 0">
+                    <field name="teim_elevator_project_count" widget="statinfo" string="Project"/>
+                </button>
+            </xpath>
+            <xpath expr="//div[hasclass('oe_title')]/div" position="after">
+                <div invisible="type == 'lead'">
+                    <label for="is_elevator_crm" string="Elevator CRM" class="me-2"/>
+                    <field name="is_elevator_crm" class="oe_inline"/>
+                </div>
+            </xpath>
+            <xpath expr="//page[@name='lead']" position="after">
+                <page string="Site Measurement" name="site_measurement" invisible="not is_elevator_crm">
+                    <group string="Project">
+                        <group>
+                            <field name="site_project_name"/>
+                            <field name="site_address"/>
+                            <field name="site_project_ref"/>
+                            <field name="site_opportunity_ref"/>
+                        </group>
+                        <group>
+                            <field name="site_building_category"/>
+                            <field name="site_building_rise"/>
+                            <field name="site_market_segment"/>
+                            <field name="site_success_probability"/>
+                            <field name="site_opportunity_status"/>
+                        </group>
+                    </group>
+                    <group string="Dates">
+                        <group>
+                            <field name="site_start_date"/>
+                            <field name="site_expected_order_date"/>
+                        </group>
+                        <group>
+                            <field name="site_first_offer_date"/>
+                            <field name="site_latest_offer_date"/>
+                        </group>
+                    </group>
+                    <group string="Volume">
+                        <group>
+                            <field name="site_elevator_count"/>
+                            <field name="site_escalator_count"/>
+                        </group>
+                    </group>
+                    <group string="Shaft &amp; Structure">
+                        <group>
+                            <field name="site_shaft_width"/>
+                            <field name="site_shaft_depth"/>
+                            <field name="site_pit_depth"/>
+                            <field name="site_overhead_height"/>
+                        </group>
+                        <group>
+                            <field name="site_elevator_category"/>
+                            <field name="site_arrangement"/>
+                            <field name="site_product_line"/>
+                            <field name="site_machine_room_available" invisible="1"/>
+                            <field name="site_shaft_construction"/>
+                            <field name="site_shaft_front"/>
+                            <field name="site_shaft_divider" invisible="site_arrangement != 'duplex'"/>
+                            <field name="site_door_side"/>
+                        </group>
+                        <group>
+                            <field name="site_power_supply"/>
+                            <field name="site_door_opening_width"/>
+                            <field name="site_door_opening_height"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="site_floor_levels"/>
+                        <field name="site_structural_requirements"/>
+                        <field name="site_customer_requirements"/>
+                        <field name="site_problems_constraints"/>
+                        <field name="site_required_modifications"/>
+                    </group>
+                    <group string="Sign-off">
+                        <group>
+                            <field name="site_shaft_approved_by"/>
+                            <field name="site_shaft_approval_date"/>
+                        </group>
+                        <group>
+                            <field name="site_signed_shaft_ids" widget="many2many_binary"/>
+                        </group>
+                    </group>
+                    <group string="Site Photographs">
+                        <field name="site_attachment_ids" widget="many2many_binary"/>
+                    </group>
+                </page>
+                <page string="Technical Assessment" name="technical_assessment" invisible="not is_elevator_crm">
+                    <group string="Technical Specifications">
+                        <group>
+                            <field name="tech_elevator_type" options="{'no_create': True, 'no_create_edit': True}"/>
+                            <field name="tech_brand" widget="selection"/>
+                            <field name="tech_model" widget="selection"/>
+                            <field name="tech_capacity_kg"/>
+                            <field name="tech_capacity_persons"/>
+                            <field name="tech_floors"/>
+                            <field name="tech_stops"/>
+                            <field name="tech_speed_ms"/>
+                        </group>
+                        <group>
+                            <field name="tech_drive_type" options="{'no_create': True, 'no_create_edit': True}"/>
+                            <field name="tech_door_type"/>
+                            <field name="tech_landing_doors"/>
+                            <field name="tech_shaft_width"/>
+                            <field name="tech_shaft_depth"/>
+                            <field name="tech_cabin_width"/>
+                            <field name="tech_cabin_depth"/>
+                            <field name="tech_cabin_height"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="crm_lead_view_form_vendor_quotation" model="ir.ui.view">
+        <field name="name">crm.lead.form.vendor.quotation</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="sale_crm.crm_case_form_view_oppor"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_sale_quotations_new']" position="after">
+                <button name="action_vendor_quotation" type="object"
+                        string="Vendor Quotation"
+                        invisible="not is_elevator_crm or type == 'lead'"/>
+                <button name="action_create_elevator_project" type="object"
+                        string="New Project"
+                        class="btn-primary"
+                        invisible="not is_elevator_crm or type == 'lead' or teim_purchase_order_count == 0 or (quotation_count == 0 and sale_order_count == 0) or teim_elevator_project_count != 0"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="purchase_order_form_client_request" model="ir.ui.view">
+        <field name="name">purchase.order.form.client.request</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_ref']" position="after">
+                <field name="teim_lead_id" readonly="1" invisible="not teim_lead_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="teim_client_request_action" model="ir.actions.act_window">
+        <field name="name">Client Request</field>
+        <field name="res_model">crm.lead</field>
+        <field name="view_mode">kanban,list,form,calendar,activity</field>
+        <field name="domain">[('type', '=', 'opportunity'), ('is_elevator_crm', '=', True)]</field>
+        <field name="context">{
+            'default_type': 'opportunity',
+            'default_is_elevator_crm': True
+        }</field>
+        <field name="search_view_id" ref="crm.view_crm_case_opportunities_filter"/>
+    </record>
+
+</odoo>

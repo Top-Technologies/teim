@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="module_category_teim" model="ir.module.category">
+            <field name="name">TEIM</field>
+            <field name="description">Tana Elevator Installation Management</field>
+            <field name="sequence">35</field>
+        </record>
+
+        <record id="privilege_teim" model="res.groups.privilege">
+            <field name="name">TEIM</field>
+            <field name="category_id" ref="module_category_teim"/>
+            <field name="sequence">10</field>
+        </record>
+
+        <record id="teim_group_sales" model="res.groups">
+            <field name="name">Sales</field>
+            <field name="privilege_id" ref="privilege_teim"/>
+            <field name="comment">Create and view elevator projects from sales orders.</field>
+        </record>
+
+        <record id="teim_group_sales_tl" model="res.groups">
+            <field name="name">Sales Team Leader</field>
+            <field name="privilege_id" ref="privilege_teim"/>
+            <field name="implied_ids" eval="[(4, ref('teim_group_sales'))]"/>
+            <field name="comment">Receives the month-23 warranty alert and the maintenance quotation.</field>
+        </record>
+
+        <record id="teim_group_technician" model="res.groups">
+            <field name="name">Technician</field>
+            <field name="privilege_id" ref="privilege_teim"/>
+            <field name="comment">Execute installation tasks and checklists.</field>
+        </record>
+
+        <record id="teim_group_engineer" model="res.groups">
+            <field name="name">Engineer</field>
+            <field name="privilege_id" ref="privilege_teim"/>
+            <field name="implied_ids" eval="[(4, ref('teim_group_technician'))]"/>
+            <field name="comment">Technical design, survey approval, commissioning.</field>
+        </record>
+
+        <record id="teim_group_senior_inspector" model="res.groups">
+            <field name="name">Senior Inspector</field>
+            <field name="privilege_id" ref="privilege_teim"/>
+            <field name="implied_ids" eval="[(4, ref('teim_group_engineer'))]"/>
+            <field name="comment">Records SIAS / CPSI safety audits, with engineer access to every elevator project.</field>
+        </record>
+
+        <record id="teim_group_pm" model="res.groups">
+            <field name="name">Project Manager</field>
+            <field name="privilege_id" ref="privilege_teim"/>
+            <field name="implied_ids" eval="[(4, ref('teim_group_senior_inspector'))]"/>
+            <field name="comment">Manage projects, approve surveys, oversee installation.</field>
+        </record>
+
+        <record id="teim_group_manager" model="res.groups">
+            <field name="name">Management</field>
+            <field name="privilege_id" ref="privilege_teim"/>
+            <field name="implied_ids" eval="[(4, ref('teim_group_pm'))]"/>
+            <field name="comment">Full access, profitability dashboard, configuration.</field>
+        </record>
+
+    </data>
+</odoo>

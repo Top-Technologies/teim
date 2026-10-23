@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_elevator_bom_pipeline_kanban" model="ir.ui.view">
+        <field name="name">teim.elevator.bom.line.kanban</field>
+        <field name="model">teim.elevator.bom.line</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="pipeline_stage" class="o_kanban_small_column">
+                <field name="product_id"/>
+                <field name="elevator_project_id"/>
+                <field name="qty_required"/>
+                <field name="qty_remaining"/>
+                <field name="pipeline_stage"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="oe_kanban_global_click">
+                            <strong><field name="product_id"/></strong>
+                            <div><field name="elevator_project_id"/></div>
+                            <div>Required: <field name="qty_required"/></div>
+                            <div>Remaining: <field name="qty_remaining"/></div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="teim_elevator_bom_line_list" model="ir.ui.view">
+        <field name="name">teim.elevator.bom.line.list</field>
+        <field name="model">teim.elevator.bom.line</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="elevator_project_id"/>
+                <field name="product_id"/>
+                <field name="category"/>
+                <field name="pipeline_stage" widget="badge"/>
+                <field name="qty_required"/>
+                <field name="qty_purchased"/>
+                <field name="qty_received"/>
+                <field name="qty_issued"/>
+                <field name="qty_installed"/>
+                <field name="qty_remaining"/>
+                <button name="action_generate_purchase_order" type="object"
+                        string="PO" icon="fa-shopping-cart"/>
+                <button name="action_issue_to_site" type="object"
+                        string="Issue" icon="fa-truck"/>
+                <button name="action_mark_installed" type="object"
+                        string="Install" icon="fa-check"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_elevator_bom_line_action" model="ir.actions.act_window">
+        <field name="name">BOM Lines</field>
+        <field name="res_model">teim.elevator.bom.line</field>
+        <field name="view_mode">kanban,list</field>
+    </record>
+
+</odoo>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="crm_tag_month23_alert" model="crm.tag">
+        <field name="name">Month 23 Alert</field>
+    </record>
+</odoo>

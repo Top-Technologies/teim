@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="teim_install_task_prep_letter" model="teim.installation.task.template">
+            <field name="name">Send Preparation Works Letter</field>
+            <field name="sequence">5</field>
+        </record>
+        <record id="teim_install_task_site_prep" model="teim.installation.task.template">
+            <field name="name">Site preparation</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="teim_install_task_material_delivery" model="teim.installation.task.template">
+            <field name="name">Material delivery</field>
+            <field name="sequence">20</field>
+        </record>
+        <record id="teim_install_task_guide_rail" model="teim.installation.task.template">
+            <field name="name">Guide rail installation</field>
+            <field name="sequence">30</field>
+        </record>
+        <record id="teim_install_task_machine" model="teim.installation.task.template">
+            <field name="name">Machine installation</field>
+            <field name="sequence">40</field>
+        </record>
+        <record id="teim_install_task_controller" model="teim.installation.task.template">
+            <field name="name">Controller installation</field>
+            <field name="sequence">50</field>
+        </record>
+        <record id="teim_install_task_door" model="teim.installation.task.template">
+            <field name="name">Door installation</field>
+            <field name="sequence">60</field>
+        </record>
+        <record id="teim_install_task_cabin" model="teim.installation.task.template">
+            <field name="name">Cabin installation</field>
+            <field name="sequence">70</field>
+        </record>
+        <record id="teim_install_task_counterweight" model="teim.installation.task.template">
+            <field name="name">Counterweight installation</field>
+            <field name="sequence">80</field>
+        </record>
+        <record id="teim_install_task_electrical" model="teim.installation.task.template">
+            <field name="name">Electrical wiring</field>
+            <field name="sequence">90</field>
+        </record>
+        <record id="teim_install_task_safety" model="teim.installation.task.template">
+            <field name="name">Safety-system installation</field>
+            <field name="sequence">100</field>
+        </record>
+        <record id="teim_install_task_testing" model="teim.installation.task.template">
+            <field name="name">Testing</field>
+            <field name="sequence">110</field>
+        </record>
+        <record id="teim_install_task_commissioning" model="teim.installation.task.template">
+            <field name="name">Commissioning</field>
+            <field name="sequence">120</field>
+        </record>
+        <record id="teim_install_task_handover" model="teim.installation.task.template">
+            <field name="name">Handover</field>
+            <field name="sequence">130</field>
+        </record>
+
+    </data>
+</odoo>

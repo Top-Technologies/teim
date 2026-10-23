@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="seq_teim_elevator_project" model="ir.sequence">
+            <field name="name">Elevator Project</field>
+            <field name="code">teim.elevator.project</field>
+            <field name="prefix">ELV-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_teim_site_survey" model="ir.sequence">
+            <field name="name">Site Survey</field>
+            <field name="code">teim.site.survey</field>
+            <field name="prefix">SS-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_teim_technical_design" model="ir.sequence">
+            <field name="name">Technical Design</field>
+            <field name="code">teim.technical.design</field>
+            <field name="prefix">TD-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_teim_commissioning_certificate" model="ir.sequence">
+            <field name="name">Commissioning Certificate</field>
+            <field name="code">teim.commissioning.certificate</field>
+            <field name="prefix">CC-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_teim_handover" model="ir.sequence">
+            <field name="name">Handover</field>
+            <field name="code">teim.handover</field>
+            <field name="prefix">HO-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_teim_service_request" model="ir.sequence">
+            <field name="name">Service Request</field>
+            <field name="code">teim.service.request</field>
+            <field name="prefix">SR-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_teim_maintenance_agreement" model="ir.sequence">
+            <field name="name">Maintenance Agreement</field>
+            <field name="code">teim.maintenance.agreement</field>
+            <field name="prefix">MA-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+    </data>
+</odoo>

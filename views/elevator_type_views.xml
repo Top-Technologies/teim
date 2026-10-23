@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_elevator_type_list" model="ir.ui.view">
+        <field name="name">teim.elevator.type.list</field>
+        <field name="model">teim.elevator.type</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_elevator_type_action" model="ir.actions.act_window">
+        <field name="name">Elevator Types</field>
+        <field name="res_model">teim.elevator.type</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <record id="teim_drive_type_list" model="ir.ui.view">
+        <field name="name">teim.drive.type.list</field>
+        <field name="model">teim.drive.type</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_drive_type_action" model="ir.actions.act_window">
+        <field name="name">Drive Types</field>
+        <field name="res_model">teim.drive.type</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <record id="teim_brand_list" model="ir.ui.view">
+        <field name="name">teim.brand.list</field>
+        <field name="model">teim.brand</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_brand_action" model="ir.actions.act_window">
+        <field name="name">Brands</field>
+        <field name="res_model">teim.brand</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <record id="teim_elevator_model_list" model="ir.ui.view">
+        <field name="name">teim.elevator.model.list</field>
+        <field name="model">teim.elevator.model</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="brand_id" widget="selection" required="1"/>
+                <field name="name"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_elevator_model_action" model="ir.actions.act_window">
+        <field name="name">Models</field>
+        <field name="res_model">teim.elevator.model</field>
+        <field name="view_mode">list</field>
+    </record>
+
+</odoo>

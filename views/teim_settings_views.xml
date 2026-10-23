@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_settings_form" model="ir.ui.view">
+        <field name="name">teim.settings.form</field>
+        <field name="model">teim.settings</field>
+        <field name="arch" type="xml">
+            <form string="Advance Payments" create="false" delete="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1>Advance Payments</h1>
+                    </div>
+                    <group>
+                        <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                        <field name="mechanical_advance_percent" required="1"/>
+                        <field name="electrical_advance_percent" required="1"/>
+                    </group>
+                    <p class="text-muted">
+                        Enter the percentage of the sales order collected before each installation phase.
+                        The final invoice is the amount that remains.
+                    </p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_settings_action" model="ir.actions.server">
+        <field name="name">Advance Payments</field>
+        <field name="model_id" ref="model_teim_settings"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_open()</field>
+    </record>
+
+</odoo>

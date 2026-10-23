@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_elevator_project_list" model="ir.ui.view">
+        <field name="name">teim.elevator.project.list</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="arch" type="xml">
+            <list string="Elevator Projects">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="site_name"/>
+                <field name="location"/>
+                <field name="model"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="contract_value" sum="Total Contract"/>
+                <field name="total_cost" sum="Total Cost"/>
+                <field name="actual_profit" sum="Total Profit"/>
+                <field name="installation_progress" widget="progressbar"/>
+                <field name="state" widget="badge"
+                       decoration-warning="state == 'installation'"
+                       decoration-success="state in ('handover', 'warranty')"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_elevator_project_form" model="ir.ui.view">
+        <field name="name">teim.elevator.project.form</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="arch" type="xml">
+            <form string="Elevator Project">
+                <header>
+                    <field name="mechanical_started" invisible="1"/>
+                    <field name="electrical_started" invisible="1"/>
+                    <button name="action_advance_payment" type="object"
+                            string="Advance Payment"
+                            class="btn-primary"
+                            invisible="not sale_order_id or advance_paid or not mechanical_started"/>
+                    <field name="advance_paid" invisible="1"/>
+                    <field name="second_advance_paid" invisible="1"/>
+                    <button name="action_electrical_advance" type="object"
+                            string="Advance Payment"
+                            class="btn-primary"
+                            invisible="not sale_order_id or not advance_paid or second_advance_paid or not electrical_started"/>
+                    <field name="final_invoiced" invisible="1"/>
+                    <button name="action_final_payment" type="object"
+                            string="Final Payment"
+                            class="btn-primary"
+                            invisible="state != 'handover' or not sale_order_id or not second_advance_paid or final_invoiced"/>
+                    <button name="action_issue_all_materials_to_site" type="object"
+                            string="Issue Materials to Site"
+                            invisible="state != 'installation'"/>
+                    <button name="action_receive_maintenance_agreement" type="object"
+                            string="Receive Maintenance Agreement"
+                            invisible="state != 'warranty' or maintenance_agreement_open"
+                            groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
+                    <field name="maintenance_agreement_open" invisible="1"/>
+                    <button name="action_advance_state" type="object" string="Advance Stage"
+                            class="btn-secondary"
+                            invisible="state == 'warranty'"
+                            groups="teim.teim_group_pm"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="installation,testing,handover,warranty"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_invoices" type="object"
+                                class="oe_stat_button" icon="fa-pencil-square-o"
+                                invisible="invoice_count == 0">
+                            <field name="invoice_count" widget="statinfo" string="Invoices"/>
+                        </button>
+                        <button name="action_view_purchase_orders" type="object"
+                                class="oe_stat_button" icon="fa-shopping-cart"
+                                invisible="purchase_order_count == 0">
+                            <field name="purchase_order_count" widget="statinfo" string="POs"/>
+                        </button>
+                        <button name="action_view_tasks" type="object"
+                                class="oe_stat_button" icon="fa-tasks"
+                                invisible="task_count == 0">
+                            <field name="task_count" widget="statinfo" string="Tasks"/>
+                        </button>
+                        <button name="action_view_service_requests" type="object"
+                                class="oe_stat_button" icon="fa-wrench"
+                                invisible="service_request_count == 0">
+                            <field name="service_request_count" widget="statinfo" string="Service"/>
+                        </button>
+                        <button name="action_view_maintenance_agreements" type="object"
+                                class="oe_stat_button" icon="fa-file-text-o"
+                                invisible="not maintenance_agreement_open">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Agreement</span>
+                            </div>
+                        </button>
+                        <button name="action_view_pickings" type="object"
+                                class="oe_stat_button" icon="fa-truck"
+                                invisible="picking_count == 0">
+                            <field name="picking_count" widget="statinfo" string="Transfers"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Customer &amp; Site">
+                            <field name="partner_id"/>
+                            <field name="owner_id"/>
+                            <field name="product_imported_by_id"/>
+                            <field name="site_name"/>
+                            <field name="location"/>
+                            <field name="brand" widget="selection"/>
+                            <field name="model" widget="selection"/>
+                            <field name="sale_order_id" readonly="1"/>
+                            <field name="purchase_order_id" readonly="1"/>
+                        </group>
+                        <group string="Contract &amp; Profitability">
+                            <field name="currency_id" invisible="1"/>
+                            <field name="contract_value"/>
+                            <field name="invoiced_revenue"/>
+                            <field name="total_cost"/>
+                            <field name="actual_profit"/>
+                            <field name="gross_margin"/>
+                            <field name="installation_progress" widget="progressbar"/>
+                            <field name="commission_no"/>
+                            <field name="is_delayed"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Warranty">
+                            <field name="end_of_production_date"/>
+                            <field name="warranty_period"/>
+                            <field name="warranty_start_date"/>
+                            <field name="warranty_end_date"/>
+                            <field name="under_warranty"/>
+                        </group>
+                        <group string="CPSI">
+                            <field name="maintenance_interval_months"/>
+                            <field name="next_maintenance_date"/>
+                        </group>
+                    </group>
+                    <group string="Maintenance">
+                        <group>
+                            <field name="territory_id"/>
+                            <field name="maintenance_agreement_id"/>
+                            <field name="under_maintenance_by_others"/>
+                            <field name="warranty_alert_date"/>
+                        </group>
+                    </group>
+                    <group string="Schedule">
+                        <group>
+                            <field name="install_start_date"/>
+                            <field name="install_end_date"/>
+                        </group>
+                        <group>
+                            <field name="user_id" widget="many2one_avatar_user"/>
+                            <field name="site_location_id"/>
+                            <field name="analytic_account_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Checklist" name="checklist">
+                            <field name="checklist_item_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="test_stage"/>
+                                    <field name="area"/>
+                                    <field name="name" string="Check Item"/>
+                                    <field name="pass_value"/>
+                                    <field name="is_critical"/>
+                                    <field name="schindler_reference"/>
+                                    <field name="result" widget="badge"
+                                           decoration-success="result == 'pass'"
+                                           decoration-danger="result == 'fail'"
+                                           decoration-muted="result == 'na'"/>
+                                    <field name="note" string="Comment"/>
+                                    <field name="photo_ids" widget="many2many_binary"/>
+                                    <field name="checked_by_id" optional="hide"/>
+                                    <field name="checked_date" optional="hide"/>
+                                    <button name="action_check" type="object" string="Pass" icon="fa-check"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Costs" name="costs">
+                            <field name="cost_line_ids">
+                                <list editable="bottom">
+                                    <field name="date"/>
+                                    <field name="name"/>
+                                    <field name="category"/>
+                                    <field name="amount" sum="Total"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Commissioning" name="commissioning">
+                            <field name="commissioning_certificate_ids">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="round"/>
+                                    <field name="test_date"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_elevator_project_search" model="ir.ui.view">
+        <field name="name">teim.elevator.project.search</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="site_name"/>
+                <field name="user_id"/>
+                <filter name="under_installation" string="Under Installation"
+                        domain="[('state', '=', 'installation')]"/>
+                <filter name="delayed" string="Delayed" domain="[('is_delayed', '=', True)]"/>
+                <filter name="warranty_expiring" string="Warranty Active"
+                        domain="[('warranty_end_date', '!=', False)]"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_pm" string="Project Manager" context="{'group_by': 'user_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="teim_elevator_project_action" model="ir.actions.act_window">
+        <field name="name">Elevator Projects</field>
+        <field name="res_model">teim.elevator.project</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="teim_elevator_project_list_profitability" model="ir.ui.view">
+        <field name="name">teim.elevator.project.list.profitability</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="inherit_id" ref="teim_elevator_project_list"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="attributes">
+                <attribute name="create">false</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="teim_elevator_project_form_profitability" model="ir.ui.view">
+        <field name="name">teim.elevator.project.form.profitability</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="inherit_id" ref="teim_elevator_project_form"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="attributes">
+                <attribute name="create">false</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="teim_elevator_project_list_dashboard" model="ir.ui.view">
+        <field name="name">teim.elevator.project.list.dashboard</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="inherit_id" ref="teim_elevator_project_list"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="attributes">
+                <attribute name="create">false</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="teim_elevator_project_form_dashboard" model="ir.ui.view">
+        <field name="name">teim.elevator.project.form.dashboard</field>
+        <field name="model">teim.elevator.project</field>
+        <field name="inherit_id" ref="teim_elevator_project_form"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="attributes">
+                <attribute name="create">false</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="teim_profitability_action" model="ir.actions.act_window">
+        <field name="name">Profitability</field>
+        <field name="res_model">teim.elevator.project</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="teim_profitability_action_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="teim_elevator_project_list_profitability"/>
+        <field name="act_window_id" ref="teim_profitability_action"/>
+    </record>
+
+    <record id="teim_profitability_action_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="2"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="teim_elevator_project_form_profitability"/>
+        <field name="act_window_id" ref="teim_profitability_action"/>
+    </record>
+
+    <record id="teim_elevator_project_warranty_action" model="ir.actions.act_window">
+        <field name="name">Warranty</field>
+        <field name="res_model">teim.elevator.project</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('warranty_end_date', '!=', False)]</field>
+        <field name="context">{'search_default_warranty_expiring': 1}</field>
+    </record>
+
+</odoo>

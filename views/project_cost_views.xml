@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_project_cost_list" model="ir.ui.view">
+        <field name="name">teim.project.cost.list</field>
+        <field name="model">teim.project.cost</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="date"/>
+                <field name="elevator_project_id"/>
+                <field name="name"/>
+                <field name="category"/>
+                <field name="amount" sum="Total"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_project_cost_action" model="ir.actions.act_window">
+        <field name="name">Project Costs</field>
+        <field name="res_model">teim.project.cost</field>
+        <field name="view_mode">list</field>
+    </record>
+
+</odoo>

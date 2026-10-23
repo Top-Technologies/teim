@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="teim_elevator_project_company_rule" model="ir.rule">
+            <field name="name">TEIM Elevator Project: multi-company</field>
+            <field name="model_id" ref="model_teim_elevator_project"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="teim_elevator_project_technician_rule" model="ir.rule">
+            <field name="name">TEIM Elevator Project: technician assigned projects</field>
+            <field name="model_id" ref="model_teim_elevator_project"/>
+            <field name="groups" eval="[(4, ref('teim_group_technician'))]"/>
+            <field name="domain_force">[
+                '|',
+                ('installation_team_ids.user_id', '=', user.id),
+                ('user_id', '=', user.id),
+            ]</field>
+        </record>
+
+        <record id="teim_elevator_project_inspector_rule" model="ir.rule">
+            <field name="name">TEIM Elevator Project: senior inspector visibility</field>
+            <field name="model_id" ref="model_teim_elevator_project"/>
+            <field name="groups" eval="[(4, ref('teim_group_senior_inspector'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <record id="teim_elevator_project_pm_rule" model="ir.rule">
+            <field name="name">TEIM Elevator Project: PM full visibility</field>
+            <field name="model_id" ref="model_teim_elevator_project"/>
+            <field name="groups" eval="[(4, ref('teim_group_pm'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <record id="teim_equipment_technician_rule" model="ir.rule">
+            <field name="name">TEIM Equipment: assigned elevator projects</field>
+            <field name="model_id" ref="maintenance.model_maintenance_equipment"/>
+            <field name="groups" eval="[(4, ref('teim_group_technician'))]"/>
+            <field name="domain_force">[
+                '|',
+                ('teim_elevator_project_id.user_id', '=', user.id),
+                ('teim_elevator_project_id.installation_team_ids.user_id', '=', user.id),
+            ]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="teim_elevator_project_technician_territory_rule" model="ir.rule">
+            <field name="name">TEIM Elevator Project: territory technician</field>
+            <field name="model_id" ref="model_teim_elevator_project"/>
+            <field name="groups" eval="[(4, ref('teim_group_technician'))]"/>
+            <field name="domain_force">[('territory_id.technician_id.user_id', '=', user.id)]</field>
+        </record>
+
+        <record id="teim_equipment_territory_rule" model="ir.rule">
+            <field name="name">TEIM Equipment: territory technician</field>
+            <field name="model_id" ref="maintenance.model_maintenance_equipment"/>
+            <field name="groups" eval="[(4, ref('teim_group_technician'))]"/>
+            <field name="domain_force">[
+                ('teim_elevator_project_id.territory_id.technician_id.user_id', '=', user.id)
+            ]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="teim_territory_company_rule" model="ir.rule">
+            <field name="name">TEIM Territory: multi-company</field>
+            <field name="model_id" ref="model_teim_territory"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="sale_order_maintenance_agreement_sales_rule" model="ir.rule">
+            <field name="name">TEIM Sales: maintenance subscription orders</field>
+            <field name="model_id" ref="sale.model_sale_order"/>
+            <field name="groups" eval="[(4, ref('teim_group_sales'))]"/>
+            <field name="domain_force">[('teim_maintenance_agreement_id', '!=', False)]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="teim_maintenance_agreement_company_rule" model="ir.rule">
+            <field name="name">TEIM Maintenance Agreement: multi-company</field>
+            <field name="model_id" ref="model_teim_maintenance_agreement"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="teim_equipment_inspector_rule" model="ir.rule">
+            <field name="name">TEIM Equipment: senior inspector visibility</field>
+            <field name="model_id" ref="maintenance.model_maintenance_equipment"/>
+            <field name="groups" eval="[(4, ref('teim_group_senior_inspector'))]"/>
+            <field name="domain_force">[('teim_elevator_project_id', '!=', False)]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="teim_equipment_pm_rule" model="ir.rule">
+            <field name="name">TEIM Equipment: PM visibility</field>
+            <field name="model_id" ref="maintenance.model_maintenance_equipment"/>
+            <field name="groups" eval="[(4, ref('teim_group_pm'))]"/>
+            <field name="domain_force">[('teim_elevator_project_id', '!=', False)]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+    </data>
+</odoo>
