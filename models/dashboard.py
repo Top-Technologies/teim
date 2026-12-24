@@ -36,6 +36,8 @@ PROJECT_ORDERS = {
     "cpsi desc": "next_maintenance_date desc",
     "contract_end": "maintenance_contract_end_date asc",
     "contract_end desc": "maintenance_contract_end_date desc",
+    "units": "unit_count asc",
+    "units desc": "unit_count desc",
     "create_date desc": "create_date desc",
 }
 
@@ -60,6 +62,7 @@ class TeimElevatorProjectDashboard(models.Model):
             "meta": self._teim_dash_meta(company, company_ids, date_from, date_to),
             "kpis": self._teim_dash_kpis(project_domain, company_ids),
             "lifecycle": self._teim_dash_lifecycle(project_domain),
+            "units": self._teim_dash_units(project_domain),
             "trends": self._teim_dash_trends(project_domain, date_from, date_to),
             "installation": self._teim_dash_installation(project_domain, company_ids),
             "schedule": self._teim_dash_schedule(project_domain),
@@ -71,7 +74,8 @@ class TeimElevatorProjectDashboard(models.Model):
 
     @api.model
     def get_teim_dashboard_projects(
-        self, search="", order="create_date desc", offset=0, limit=8, company_id=False
+        self, search="", order="create_date desc", offset=0, limit=8, company_id=False,
+        stage=False,
     ):
         """Paginated recent projects. Record rules still apply."""
         self.check_access("read")
@@ -79,13 +83,17 @@ class TeimElevatorProjectDashboard(models.Model):
             False, False, company_id
         )
         domain = [("company_id", "in", company_ids)]
+        if stage in dict(LIFECYCLE):
+            domain.append(("unit_ids.state", "=", stage))
         query = (search or "").strip()
         if query:
             domain = [
-                "|", "|",
+                "|", "|", "|", "|",
                 ("name", "ilike", query),
                 ("partner_id.name", "ilike", query),
                 ("site_name", "ilike", query),
+                ("unit_summary", "ilike", query),
+                ("unit_ids.unit_ref", "ilike", query),
             ] + domain
         order = PROJECT_ORDERS.get(order, "create_date desc")
         offset = max(int(offset or 0), 0)
@@ -96,6 +104,14 @@ class TeimElevatorProjectDashboard(models.Model):
         labels = dict(LIFECYCLE)
         records = []
         for project in projects:
+            units = []
+            for unit in project.unit_ids.sorted("unit_index"):
+                units.append({
+                    "id": unit.id,
+                    "ref": unit.unit_ref or "",
+                    "state": unit.state,
+                    "state_label": labels.get(unit.state, unit.state),
+                })
             records.append({
                 "id": project.id,
                 "name": project.name,
@@ -113,6 +129,9 @@ class TeimElevatorProjectDashboard(models.Model):
                     if project.maintenance_contract_end_date else ""
                 ),
                 "delayed": bool(project.is_delayed),
+                "unit_count": project.unit_count or len(units),
+                "unit_summary": project.unit_summary or project.unit_ref or "",
+                "units": units,
             })
         return {"records": records, "total": total, "offset": offset, "limit": limit}
 
@@ -182,6 +201,12 @@ class TeimElevatorProjectDashboard(models.Model):
         created_month = Project.search_count(project_domain + [
             ("create_date", ">=", fields.Datetime.to_datetime(month_start)),
         ])
+        unit_count = 0
+        multi_unit = Project.search_count(project_domain + [("unit_count", ">", 1)])
+        if self._teim_readable("teim.elevator.unit"):
+            unit_count = self.env["teim.elevator.unit"].search_count([
+                ("project_id.company_id", "in", self._teim_company_ids(project_domain)),
+            ])
         kpis = [{
             "key": "projects",
             "label": "Elevator Projects",
@@ -193,14 +218,24 @@ class TeimElevatorProjectDashboard(models.Model):
             "domain": project_domain,
             "title": _("Elevator Projects"),
         }, {
+            "key": "units",
+            "label": "Lift Units",
+            "value": unit_count,
+            "hint": _("%s multi-unit projects", multi_unit),
+            "icon": "fa-clone",
+            "accent": "blue",
+            "model": "teim.elevator.project",
+            "domain": project_domain,
+            "title": _("Elevator Projects"),
+        }, {
             "key": "installation",
             "label": "Active Installations",
-            "value": Project.search_count(project_domain + [("state", "=", "installation")]),
-            "hint": _("Stage: Installation"),
+            "value": self._teim_unit_stage_count(project_domain, "installation"),
+            "hint": _("Units in installation"),
             "icon": "fa-wrench",
             "accent": "blue",
             "model": "teim.elevator.project",
-            "domain": project_domain + [("state", "=", "installation")],
+            "domain": project_domain + [("unit_ids.state", "=", "installation")],
             "title": _("Active Installations"),
         }]
 
@@ -317,19 +352,62 @@ class TeimElevatorProjectDashboard(models.Model):
                 "title": _("Active Service Requests"),
             })
 
-        warranty_domain = project_domain + [("state", "=", "warranty")]
+        warranty_domain = project_domain + [("unit_ids.state", "=", "warranty")]
         kpis.append({
             "key": "warranty",
-            "label": "Warranty Projects",
-            "value": Project.search_count(warranty_domain),
-            "hint": _("Currently in warranty"),
+            "label": "Warranty Units",
+            "value": self._teim_unit_stage_count(project_domain, "warranty"),
+            "hint": _("Units currently in warranty"),
             "icon": "fa-shield",
             "accent": "teal",
             "model": "teim.elevator.project",
             "domain": warranty_domain,
-            "title": _("Warranty Projects"),
+            "title": _("Warranty Units"),
         })
         return kpis
+
+    def _teim_unit_stage_count(self, project_domain, state):
+        if not self._teim_readable("teim.elevator.unit"):
+            return self.env["teim.elevator.project"].search_count(
+                project_domain + [("state", "=", state)]
+            )
+        return self.env["teim.elevator.unit"].search_count([
+            ("project_id.company_id", "in", self._teim_company_ids(project_domain)),
+            ("state", "=", state),
+        ])
+
+    def _teim_dash_units(self, project_domain):
+        labels = dict(LIFECYCLE)
+        company_ids = self._teim_company_ids(project_domain)
+        stages = []
+        total = 0
+        counts = {}
+        if self._teim_readable("teim.elevator.unit"):
+            counts = {
+                state: count
+                for state, count in self.env["teim.elevator.unit"]._read_group(
+                    [("project_id.company_id", "in", company_ids)],
+                    ["state"],
+                    ["__count"],
+                )
+            }
+            total = sum(counts.values())
+        for key, label in LIFECYCLE:
+            count = counts.get(key, 0)
+            stages.append({
+                "key": key,
+                "label": labels.get(key, label),
+                "count": count,
+                "percent": round(100.0 * count / total, 1) if total else 0.0,
+                "domain": project_domain + [("unit_ids.state", "=", key)],
+            })
+        return {
+            "total": total,
+            "multi_unit_projects": self.env["teim.elevator.project"].search_count(
+                project_domain + [("unit_count", ">", 1)]
+            ),
+            "stages": stages,
+        }
 
     def _teim_dash_procurement(self, company_ids):
         if self._teim_readable("purchase.order"):
@@ -379,27 +457,33 @@ class TeimElevatorProjectDashboard(models.Model):
 
     def _teim_dash_lifecycle(self, project_domain):
         Project = self.env["teim.elevator.project"]
-        counts = {
-            state: count
-            for state, count in Project._read_group(project_domain, ["state"], ["__count"])
-        }
+        unit_counts = {}
+        if self._teim_readable("teim.elevator.unit"):
+            unit_counts = {
+                state: count
+                for state, count in self.env["teim.elevator.unit"]._read_group(
+                    [("project_id.company_id", "in", self._teim_company_ids(project_domain))],
+                    ["state"],
+                    ["__count"],
+                )
+            }
         delayed = {
             state: count
             for state, count in Project._read_group(
                 project_domain + [("is_delayed", "=", True)], ["state"], ["__count"]
             )
         }
-        total = sum(counts.values())
+        total = sum(unit_counts.values())
         stages = []
         for key, label in LIFECYCLE:
-            count = counts.get(key, 0)
+            count = unit_counts.get(key, 0)
             stages.append({
                 "key": key,
                 "label": label,
                 "count": count,
                 "delayed": delayed.get(key, 0),
                 "percent": round(100.0 * count / total, 1) if total else 0.0,
-                "domain": project_domain + [("state", "=", key)],
+                "domain": project_domain + [("unit_ids.state", "=", key)],
             })
         return stages
 
@@ -587,7 +671,7 @@ class TeimElevatorProjectDashboard(models.Model):
                 ("site", _("Site Preparation"), "site"),
                 ("mechanical", _("Mechanical Installation"), "mechanical"),
                 ("electrical", _("Electrical Installation"), "electrical"),
-                ("inspection", _("Overall Inspection"), "inspection"),
+                ("inspection", _("SIAS"), "inspection"),
             )
             for key, label, group in phases:
                 domain = company_domain + [("project_id.teim_installation_group", "=", group)]
@@ -595,8 +679,8 @@ class TeimElevatorProjectDashboard(models.Model):
                     domain.append(("teim_installation_template_id", "not in", qc_ids))
                 groups.append(self._teim_group_payload(key, label, "project.task", domain))
             for key, label, xmlid in (
-                ("testing", _("1st Testing & Commissioning"), "teim.teim_install_task_testing"),
-                ("commissioning", _("2nd Testing & Commissioning"), "teim.teim_install_task_commissioning"),
+                ("testing", _("Mechanical Revision"), "teim.teim_install_task_testing"),
+                ("commissioning", _("Testing & Commissioning"), "teim.teim_install_task_commissioning"),
             ):
                 template = self.env.ref(xmlid, raise_if_not_found=False)
                 if not template:
@@ -719,7 +803,7 @@ class TeimElevatorProjectDashboard(models.Model):
                 ("new", _("New"), base + [("state", "=", "new")]),
                 ("assigned", _("Assigned"), base + [("state", "=", "assigned")]),
                 ("scheduled", _("Visits Scheduled"), base + [("state", "=", "visit_scheduled")]),
-                ("repair", _("Open Repairs"), open_domain + [("request_type", "=", "repair"), ("source_inspection_id", "=", False)]),
+                ("repair", _("Open Repairs"), open_domain + [("request_type", "in", ("repair", "callback")), ("source_inspection_id", "=", False)]),
                 ("inspection", _("Open Inspections"), open_domain + [("request_type", "=", "inspection")]),
                 ("monthly", _("Monthly Visits"), open_domain + [("request_type", "=", "maintenance")]),
                 ("forced", _("Forced Repairs"), open_domain + [("source_inspection_id", "!=", False)]),
@@ -739,7 +823,7 @@ class TeimElevatorProjectDashboard(models.Model):
             ("next_maintenance_date", "<=", today),
         ]
         return {
-            "warranty_projects": Project.search_count(project_domain + [("state", "=", "warranty")]),
+            "warranty_projects": self._teim_unit_stage_count(project_domain, "warranty"),
             "warranty_expiring": expiring,
             "cpsi_due": Project.search_count(cpsi_domain),
             "cpsi_domain": cpsi_domain,

@@ -1,0 +1,202 @@
+.o_teim_cost_sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.o_teim_cost_title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #1f4e79;
+}
+
+.o_teim_cost_section {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: #1f4e79;
+}
+
+.o_teim_cost_table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    table-layout: fixed;
+    background: #fff;
+}
+
+.o_teim_cost_header th:nth-child(odd),
+.o_teim_cost_header td:nth-child(odd) {
+    width: 28%;
+}
+
+.o_teim_cost_header th:nth-child(even),
+.o_teim_cost_header td:nth-child(even) {
+    width: 22%;
+}
+
+.o_teim_cost_calc th:first-child,
+.o_teim_cost_calc td:first-child {
+    width: 46%;
+}
+
+.o_teim_cost_calc th:nth-child(2),
+.o_teim_cost_calc td:nth-child(2) {
+    width: 16%;
+}
+
+.o_teim_cost_calc th:nth-child(3),
+.o_teim_cost_calc td:nth-child(3),
+.o_teim_cost_calc th:nth-child(4),
+.o_teim_cost_calc td:nth-child(4) {
+    width: 19%;
+}
+
+.o_teim_cost_pay th:first-child,
+.o_teim_cost_pay td:first-child {
+    width: 62%;
+}
+
+.o_teim_cost_pay th:nth-child(2),
+.o_teim_cost_pay td:nth-child(2) {
+    width: 14%;
+}
+
+.o_teim_cost_pay th:nth-child(3),
+.o_teim_cost_pay td:nth-child(3) {
+    width: 24%;
+}
+
+.o_teim_cost_sheet .o_list_table th[data-name="name"],
+.o_teim_cost_sheet .o_list_table td[name="name"] {
+    width: 55%;
+}
+
+.o_teim_cost_sheet .o_list_table th[data-name="floors"],
+.o_teim_cost_sheet .o_list_table td[name="floors"] {
+    width: 180px !important;
+    min-width: 160px !important;
+}
+
+.o_teim_cost_sheet .o_list_renderer {
+    overflow-x: auto;
+}
+
+.o_teim_cost_sheet .o_list_table th .text-truncate,
+.o_teim_cost_sheet .o_list_table th .o_list_number_th {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.o_teim_cost_table th,
+.o_teim_cost_table td {
+    border: 1px solid #c5d0dc;
+    padding: 6px 8px;
+    vertical-align: middle;
+}
+
+.o_teim_cost_table thead th {
+    background: #1f4e79;
+    color: #fff;
+    font-weight: 600;
+    white-space: normal;
+    line-height: 1.25;
+}
+
+.o_teim_cost_table thead th .o_field_widget,
+.o_teim_cost_table thead th .o_field_widget span,
+.o_teim_cost_table thead th span {
+    color: #fff;
+}
+
+.o_teim_cost_table tbody tr:nth-child(even) td {
+    background: #f7fafc;
+}
+
+.o_teim_cost_table .o_teim_cost_label {
+    width: 42%;
+    font-weight: 500;
+}
+
+.o_teim_cost_table .o_teim_cost_num,
+.o_teim_cost_table td.o_teim_cost_num .o_field_widget,
+.o_teim_cost_table td.o_teim_cost_num input {
+    text-align: right;
+}
+
+.o_teim_cost_table .o_field_widget,
+.o_teim_cost_table .o_field_widget input,
+.o_teim_cost_table .o_select_menu,
+.o_teim_cost_table .o_input {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+}
+
+.o_teim_cost_table .o_input,
+.o_teim_cost_table input.o_input {
+    min-height: 28px;
+}
+
+.o_teim_cost_subtotal td {
+    background: #eaf1f8 !important;
+    font-weight: 700;
+}
+
+.o_teim_cost_total td {
+    background: #1f4e79 !important;
+    color: #fff;
+    font-weight: 700;
+}
+
+.o_teim_cost_total td .o_field_widget,
+.o_teim_cost_total td span {
+    color: #fff;
+}
+
+.o_teim_cost_summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.o_teim_cost_summary_card {
+    min-width: 180px;
+    padding: 10px 14px;
+    border: 1px solid #c5d0dc;
+    border-radius: 6px;
+    background: #f4f8fb;
+}
+
+.o_teim_cost_summary_card span {
+    display: block;
+    color: #5b6b7c;
+    font-size: 12px;
+}
+
+.o_teim_cost_summary_card strong,
+.o_teim_cost_summary_card .o_field_widget {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1f4e79;
+}
+
+.o_teim_cost_note {
+    margin: 0;
+    color: #6c757d;
+}
+
+.o_teim_cost_rates {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.o_teim_cost_rates .o_field_widget {
+    min-width: 64px;
+}

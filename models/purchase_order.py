@@ -27,6 +27,60 @@ class PurchaseOrder(models.Model):
         ondelete="set null",
         index=True,
     )
+    teim_missing_purchase_documents = fields.Char(
+        compute="_compute_teim_missing_purchase_documents",
+        string="Missing Purchase Documents",
+    )
+
+    @api.depends("teim_lead_id", "teim_elevator_project_id")
+    def _compute_teim_missing_purchase_documents(self):
+        for order in self:
+            missing = order._teim_missing_purchase_documents()
+            order.teim_missing_purchase_documents = ", ".join(missing)
+
+    def _teim_purchase_document_haystack(self):
+        self.ensure_one()
+        names = []
+        documents = self.env["documents.document"].search([
+            ("res_model", "=", "purchase.order"),
+            ("res_id", "=", self.id),
+            ("type", "!=", "folder"),
+        ])
+        for document in documents:
+            names.append(document.name or "")
+            names.extend(document.tag_ids.mapped("name"))
+        attachments = self.env["ir.attachment"].search([
+            ("res_model", "=", "purchase.order"),
+            ("res_id", "=", self.id),
+        ])
+        names.extend(attachments.mapped("name"))
+        cleaned = []
+        for name in names:
+            text = (name or "").strip().lower()
+            if not text:
+                continue
+            if any(text.startswith(prefix) for prefix in (
+                "request for quotation",
+                "purchase order",
+            )):
+                continue
+            cleaned.append(text)
+        return " ".join(cleaned)
+
+    def _teim_missing_purchase_documents(self):
+        self.ensure_one()
+        haystack = self._teim_purchase_document_haystack()
+        missing = []
+        required = (
+            ("PDMA", ("pdma",)),
+            ("Proforma Invoice", ("proforma", "pro-forma", "pro forma")),
+            ("Commercial Invoice", ("commercial invoice", "commercial_invoice")),
+            ("Packing List", ("packing list", "packing_list")),
+        )
+        for label, aliases in required:
+            if not any(alias in haystack for alias in aliases):
+                missing.append(label)
+        return missing
 
 
 class PurchaseOrderLine(models.Model):

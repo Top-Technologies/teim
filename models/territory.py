@@ -21,6 +21,12 @@ class TeimTerritory(models.Model):
         tracking=True,
         help="Field service visits in this territory are assigned to this technician.",
     )
+    team_leader_id = fields.Many2one(
+        comodel_name="hr.employee",
+        string="Team Leader",
+        tracking=True,
+        help="Team leader for this territory. Filled automatically when the territory is selected.",
+    )
     active = fields.Boolean(default=True)
 
     _sql_constraints = [

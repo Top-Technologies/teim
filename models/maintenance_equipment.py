@@ -17,6 +17,13 @@ class MaintenanceEquipment(models.Model):
         index=True,
         copy=False,
     )
+    teim_unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
+        ondelete="set null",
+        index=True,
+        copy=False,
+    )
     teim_end_of_production_date = fields.Date(
         related="teim_elevator_project_id.end_of_production_date",
         string="End of Production",
@@ -85,7 +92,7 @@ class MaintenanceEquipment(models.Model):
         project = self.teim_elevator_project_id
         if not project:
             return True
-        agreements = project.maintenance_agreement_ids.filtered(
+        agreements = project._teim_related_maintenance_agreements().filtered(
             lambda item: item.state in ("received", "suspended", "active")
         )
         if not agreements:

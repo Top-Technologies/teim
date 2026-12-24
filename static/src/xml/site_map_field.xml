@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="teim.SiteMapField">
+        <div class="o_teim_site_map">
+            <div class="o_teim_site_map_row">
+                <input class="o_input"
+                       t-att-readonly="props.readonly"
+                       t-att-value="props.record.data[props.name] || ''"
+                       t-on-change="onAddressChange"
+                       placeholder="Site address"/>
+                <button type="button"
+                        class="btn btn-secondary btn-sm"
+                        t-if="!props.readonly"
+                        t-on-click="locateAddress">
+                    Locate on Map
+                </button>
+            </div>
+            <div class="o_teim_site_map_canvas" t-ref="map"/>
+            <div class="o_teim_site_map_hint" t-if="!props.readonly">
+                Click the map to identify the site. The address is filled from that point.
+            </div>
+        </div>
+    </t>
+</templates>

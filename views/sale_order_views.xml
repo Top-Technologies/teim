@@ -6,6 +6,17 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//header" position="after">
+                <div class="alert alert-warning" role="alert"
+                     invisible="not teim_missing_sale_documents">
+                    <span>Attach the missing order documents: </span>
+                    <field name="teim_missing_sale_documents" class="fw-bold"/>
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="teim_sale_channel_locked" invisible="1"/>
+                <field name="ex_work_date"/>
+            </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
                 <button name="action_view_teim_elevator_projects"
                         type="object"

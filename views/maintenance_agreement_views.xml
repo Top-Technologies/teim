@@ -9,11 +9,15 @@
                 <field name="name"/>
                 <field name="elevator_project_id"/>
                 <field name="partner_id"/>
+                <field name="brand_id"/>
                 <field name="territory_id"/>
                 <field name="fee"/>
-                <field name="subscription_status" widget="badge"
-                       decoration-success="subscription_status == 'active'"
-                       decoration-warning="subscription_status == 'suspended'"/>
+                <field name="unit_count"/>
+                <field name="monthly_amount"/>
+                <field name="discount_percent"/>
+                <field name="amount_total"/>
+                <field name="sale_order_status" widget="badge"
+                       decoration-success="sale_order_status == 'sale'"/>
                 <field name="contract_signed"/>
                 <field name="state" widget="badge"
                        decoration-success="state == 'active'"
@@ -29,8 +33,8 @@
         <field name="arch" type="xml">
             <form>
                 <header>
-                    <button name="action_confirm_subscription" type="object"
-                            string="Confirm Subscription"
+                    <button name="action_confirm_sale_order" type="object"
+                            string="Confirm Sales Order"
                             class="btn-primary"
                             invisible="state != 'received'"/>
                     <button name="action_contract_signed" type="object"
@@ -40,16 +44,19 @@
                     <button name="action_contract_not_signed" type="object"
                             string="Contract Not Signed"
                             invisible="not contract_signed or state == 'received'"/>
+                    <button name="action_create_contract_extension" type="object"
+                            string="Contract Extension"
+                            invisible="state == 'received'"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="received,suspended,active"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_subscription" type="object"
-                                class="oe_stat_button" icon="fa-refresh"
+                        <button name="action_view_sale_order" type="object"
+                                class="oe_stat_button" icon="fa-shopping-cart"
                                 invisible="not sale_order_id">
                             <div class="o_stat_info">
-                                <span class="o_stat_text">Subscription</span>
+                                <span class="o_stat_text">Sales Order</span>
                             </div>
                         </button>
                         <button name="action_view_invoices" type="object"
@@ -57,22 +64,39 @@
                                 invisible="invoice_count == 0">
                             <field name="invoice_count" widget="statinfo" string="Invoices"/>
                         </button>
+                        <button name="action_view_contract_extensions" type="object"
+                                class="oe_stat_button" icon="fa-calendar"
+                                invisible="extension_count == 0">
+                            <field name="extension_count" widget="statinfo" string="Extensions"/>
+                        </button>
                     </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
                     <group>
                         <group string="Agreement">
+                            <field name="outside_project" invisible="1"/>
                             <field name="elevator_project_id" readonly="state != 'received'"/>
-                            <field name="partner_id"/>
-                            <field name="territory_id"/>
+                            <field name="partner_id" readonly="not outside_project or state != 'received'" required="outside_project"/>
+                            <field name="brand_id" readonly="not outside_project or state != 'received'" required="outside_project"/>
+                            <field name="territory_id" readonly="not outside_project"/>
+                            <field name="team_leader_id"/>
+                            <field name="company_id" invisible="1"/>
                             <field name="currency_id" invisible="1"/>
                             <field name="fee" readonly="state != 'received'"/>
+                            <field name="unit_count" readonly="elevator_project_id or state != 'received'"/>
+                            <field name="monthly_amount"/>
+                            <field name="unit_project_ids" widget="many2many_tags" readonly="1"
+                                   invisible="not elevator_project_id"/>
                             <field name="duration_months" readonly="state != 'received'"/>
+                            <field name="discount_percent"/>
+                            <field name="amount_untaxed"/>
+                            <field name="amount_total"/>
+                            <field name="extension_count" invisible="1"/>
                         </group>
-                        <group string="Subscription">
+                        <group string="Sales Order">
                             <field name="sale_order_id"/>
-                            <field name="subscription_status"/>
+                            <field name="sale_order_status"/>
                             <field name="contract_signed"/>
                             <field name="sign_request_id" groups="sign.group_sign_user"/>
                             <field name="maintenance_start_date"/>

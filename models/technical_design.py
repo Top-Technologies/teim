@@ -22,6 +22,12 @@ class TeimTechnicalDesign(models.Model):
         ondelete="cascade",
         index=True,
     )
+    unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
+        ondelete="cascade",
+        index=True,
+    )
     partner_id = fields.Many2one(related="elevator_project_id.partner_id", store=True)
     company_id = fields.Many2one(related="elevator_project_id.company_id", store=True)
     state = fields.Selection(
@@ -53,9 +59,9 @@ class TeimTechnicalDesign(models.Model):
 
     _sql_constraints = [
         (
-            "elevator_project_uniq",
-            "unique(elevator_project_id)",
-            "Only one technical design record is allowed per elevator project.",
+            "elevator_unit_uniq",
+            "unique(unit_id)",
+            "Only one technical design record is allowed per lift unit.",
         ),
     ]
 
@@ -66,9 +72,20 @@ class TeimTechnicalDesign(models.Model):
                 vals["name"] = self.env["ir.sequence"].next_by_code(
                     "teim.technical.design"
                 ) or "New"
+        for vals in vals_list:
+            if not vals.get("unit_id") and vals.get("elevator_project_id"):
+                project = self.env["teim.elevator.project"].browse(vals["elevator_project_id"])
+                if project.current_unit_id:
+                    vals["unit_id"] = project.current_unit_id.id
         records = super().create(vals_list)
         for design in records:
-            design.elevator_project_id.technical_design_id = design.id
+            if design.unit_id:
+                design.unit_id.technical_design_id = design.id
+            if (
+                not design.elevator_project_id.current_unit_id
+                or design.elevator_project_id.current_unit_id == design.unit_id
+            ):
+                design.elevator_project_id.technical_design_id = design.id
         return records
 
     def action_submit(self):

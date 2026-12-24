@@ -19,30 +19,35 @@
             <field name="name">Rails aligned</field>
             <field name="category">mechanical</field>
             <field name="sequence">20</field>
+            <field name="installation_template_id" ref="teim_install_task_guide_rail"/>
         </record>
         <record id="teim_checklist_mechanical_03" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Machine installed</field>
             <field name="category">mechanical</field>
             <field name="sequence">30</field>
+            <field name="installation_template_id" ref="teim_install_task_machine"/>
         </record>
         <record id="teim_checklist_mechanical_04" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Ropes installed</field>
             <field name="category">mechanical</field>
             <field name="sequence">40</field>
+            <field name="installation_template_id" ref="teim_install_task_machine"/>
         </record>
         <record id="teim_checklist_mechanical_05" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Counterweight installed</field>
             <field name="category">mechanical</field>
             <field name="sequence">50</field>
+            <field name="installation_template_id" ref="teim_install_task_counterweight"/>
         </record>
         <record id="teim_checklist_mechanical_06" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Cabin installed</field>
             <field name="category">mechanical</field>
             <field name="sequence">60</field>
+            <field name="installation_template_id" ref="teim_install_task_cabin"/>
         </record>
 
         <!-- Electrical -->
@@ -58,24 +63,28 @@
             <field name="name">Motor connected</field>
             <field name="category">electrical</field>
             <field name="sequence">120</field>
+            <field name="installation_template_id" ref="teim_install_task_electrical"/>
         </record>
         <record id="teim_checklist_electrical_03" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Limit switches installed</field>
             <field name="category">electrical</field>
             <field name="sequence">130</field>
+            <field name="installation_template_id" ref="teim_install_task_electrical"/>
         </record>
         <record id="teim_checklist_electrical_04" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Door sensors installed</field>
             <field name="category">electrical</field>
             <field name="sequence">140</field>
+            <field name="installation_template_id" ref="teim_install_task_safety"/>
         </record>
         <record id="teim_checklist_electrical_05" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Emergency power checked</field>
             <field name="category">electrical</field>
             <field name="sequence">150</field>
+            <field name="installation_template_id" ref="teim_install_task_electrical"/>
         </record>
 
         <!-- Safety -->
@@ -91,24 +100,28 @@
             <field name="name">Governor tested</field>
             <field name="category">safety</field>
             <field name="sequence">220</field>
+            <field name="installation_template_id" ref="teim_install_task_safety"/>
         </record>
         <record id="teim_checklist_safety_03" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Door interlock tested</field>
             <field name="category">safety</field>
             <field name="sequence">230</field>
+            <field name="installation_template_id" ref="teim_install_task_safety"/>
         </record>
         <record id="teim_checklist_safety_04" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Emergency alarm tested</field>
             <field name="category">safety</field>
             <field name="sequence">240</field>
+            <field name="installation_template_id" ref="teim_install_task_safety"/>
         </record>
         <record id="teim_checklist_safety_05" model="teim.checklist.template.item">
             <field name="template_id" ref="teim_checklist_template_default"/>
             <field name="name">Emergency lighting tested</field>
             <field name="category">safety</field>
             <field name="sequence">250</field>
+            <field name="installation_template_id" ref="teim_install_task_safety"/>
         </record>
 
     </data>

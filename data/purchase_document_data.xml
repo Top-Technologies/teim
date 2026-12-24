@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="document_tag_pdm" model="documents.tag">
+            <field name="name">PDM</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="document_tag_lms" model="documents.tag">
+            <field name="name">LMS</field>
+            <field name="sequence">11</field>
+        </record>
+        <record id="document_tag_pdma" model="documents.tag">
+            <field name="name">PDMA</field>
+            <field name="sequence">20</field>
+        </record>
+        <record id="document_tag_proforma" model="documents.tag">
+            <field name="name">Proforma Invoice</field>
+            <field name="sequence">21</field>
+        </record>
+        <record id="document_tag_commercial_invoice" model="documents.tag">
+            <field name="name">Commercial Invoice</field>
+            <field name="sequence">22</field>
+        </record>
+        <record id="document_tag_packing_list" model="documents.tag">
+            <field name="name">Packing List</field>
+            <field name="sequence">23</field>
+        </record>
+    </data>
+</odoo>

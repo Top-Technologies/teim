@@ -35,6 +35,8 @@ class TeimSiteLift(models.Model):
         string="Arrangement",
         help="Duplex means two lifts share one shaft.",
     )
+    vts_number = fields.Char(string="VTS Number")
+    reference_number = fields.Char(string="VTS Reference number")
     machine_room_available = fields.Boolean(
         related="lead_id.site_machine_room_available",
     )

@@ -14,6 +14,12 @@ class TeimElevatorBomLine(models.Model):
         ondelete="cascade",
         index=True,
     )
+    unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
+        ondelete="cascade",
+        index=True,
+    )
     product_id = fields.Many2one(
         comodel_name="product.product",
         string="Product",

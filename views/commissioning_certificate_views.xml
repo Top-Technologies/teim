@@ -9,6 +9,7 @@
                 <field name="name"/>
                 <field name="round"/>
                 <field name="elevator_project_id"/>
+                <field name="lift_unit"/>
                 <field name="partner_id"/>
                 <field name="test_date"/>
                 <field name="test_stage"/>
@@ -27,9 +28,9 @@
                     <button name="action_start_testing" type="object" string="Start Testing"
                             invisible="state != 'draft'" class="btn-primary"/>
                     <button name="action_mark_failed" type="object" string="Failed"
-                            invisible="state not in ('testing', 're_test')"/>
+                            invisible="state not in ('testing', 're_test', 'draft')"/>
                     <button name="action_schedule_retest" type="object" string="Schedule Re-Test"
-                            invisible="state == 'failed'"/>
+                            invisible="state != 'failed'"/>
                     <button name="action_mark_passed" type="object" string="Mark Passed"
                             invisible="state not in ('testing', 're_test')" class="btn-primary"/>
                     <button name="action_approve" type="object" string="Approve"
@@ -135,7 +136,7 @@
                             </field>
                         </page>
                     </notebook>
-                    <group string="Test Results">
+                    <group string="Test Results" invisible="round == 'first'">
                         <group>
                             <field name="safety_test"/>
                             <field name="safety_test_note"/>

@@ -31,6 +31,12 @@ class CrmLead(models.Model):
         help="Building or project name.",
     )
     site_address = fields.Char(string="Site Address")
+    site_latitude = fields.Float(string="Site Latitude", digits=(10, 7))
+    site_longitude = fields.Float(string="Site Longitude", digits=(10, 7))
+    site_map_located = fields.Boolean(
+        string="Site Identified on Map",
+        compute="_compute_site_map_located",
+    )
     site_project_ref = fields.Char(
         string="Project ID",
         help="Schindler project number, kept for cross reference.",
@@ -132,10 +138,30 @@ class CrmLead(models.Model):
     )
     site_start_date = fields.Date(string="Start Date")
     site_expected_order_date = fields.Date(string="Expected Order Receipt Date")
-    site_first_offer_date = fields.Date(string="First Offer Submit Date")
-    site_latest_offer_date = fields.Date(string="Latest Offer Submit Date")
+    site_offer_date_ids = fields.One2many(
+        comodel_name="teim.site.offer.date",
+        inverse_name="lead_id",
+        string="Offer Submit Dates",
+    )
+    site_first_offer_date = fields.Date(
+        string="First Offer Submit Date",
+        compute="_compute_site_offer_dates",
+        store=True,
+    )
+    site_latest_offer_date = fields.Date(
+        string="Latest Offer Submit Date",
+        compute="_compute_site_offer_dates",
+        store=True,
+    )
+    teim_activity_ids = fields.One2many(
+        comodel_name="teim.crm.activity",
+        inverse_name="lead_id",
+        string="Activities",
+    )
     site_elevator_count = fields.Integer(string="Elevators (units)")
     site_escalator_count = fields.Integer(string="Escalators (units)")
+    site_escalator_width = fields.Float(string="Escalator Width (mm)")
+    site_escalator_height = fields.Float(string="Escalator Height (mm)")
     site_lift_ids = fields.One2many(
         comodel_name="teim.site.lift",
         inverse_name="lead_id",
@@ -210,6 +236,56 @@ class CrmLead(models.Model):
     teim_elevator_project_count = fields.Integer(
         compute="_compute_teim_elevator_project_count",
     )
+    teim_units_pending = fields.Boolean(
+        compute="_compute_teim_units_pending",
+    )
+
+    @api.depends("site_latitude", "site_longitude")
+    def _compute_site_map_located(self):
+        for lead in self:
+            lead.site_map_located = bool(lead.site_latitude and lead.site_longitude)
+
+    @api.depends("site_offer_date_ids.offer_date")
+    def _compute_site_offer_dates(self):
+        for lead in self:
+            dates = [date for date in lead.site_offer_date_ids.mapped("offer_date") if date]
+            lead.site_first_offer_date = min(dates) if dates else False
+            lead.site_latest_offer_date = max(dates) if dates else False
+
+    def _teim_sync_offer_dates(self):
+        self.invalidate_recordset(["site_offer_date_ids", "site_first_offer_date", "site_latest_offer_date"])
+        self._compute_site_offer_dates()
+
+    def action_locate_site_address(self):
+        self.ensure_one()
+        if not self.site_address:
+            raise UserError(_("Enter the site address before locating it on the map."))
+        geocoder = self.env["base.geocoder"]
+        result = geocoder.geo_find(self.site_address)
+        if not result:
+            raise UserError(_("The site address could not be identified on the map."))
+        self.write({
+            "site_latitude": result[0],
+            "site_longitude": result[1],
+        })
+        return True
+
+    def action_set_site_from_map(self, latitude, longitude):
+        self.ensure_one()
+        values = {
+            "site_latitude": latitude,
+            "site_longitude": longitude,
+        }
+        reverse = self.env["base.geocoder"]._call_openstreetmap_reverse(latitude, longitude)
+        address = reverse.get("display_name") if reverse else False
+        if address:
+            values["site_address"] = address
+        self.write(values)
+        return {
+            "site_address": self.site_address,
+            "site_latitude": self.site_latitude,
+            "site_longitude": self.site_longitude,
+        }
 
     @api.onchange("site_product_line")
     def _onchange_site_product_line(self):
@@ -226,13 +302,18 @@ class CrmLead(models.Model):
         for vals in vals_list:
             if "site_product_line" in vals and "site_machine_room_available" not in vals:
                 vals["site_machine_room_available"] = vals["site_product_line"] == "mra"
-        return super().create(vals_list)
+        leads = super().create(vals_list)
+        leads._teim_ensure_site_lifts()
+        return leads
 
     def write(self, vals):
         if "site_product_line" in vals and "site_machine_room_available" not in vals:
             vals = dict(vals)
             vals["site_machine_room_available"] = vals["site_product_line"] == "mra"
-        return super().write(vals)
+        result = super().write(vals)
+        if "site_elevator_count" in vals:
+            self._teim_ensure_site_lifts()
+        return result
 
     @api.onchange("tech_brand")
     def _onchange_tech_brand(self):
@@ -264,6 +345,87 @@ class CrmLead(models.Model):
         for lead in self:
             lead.teim_elevator_project_count = len(lead.teim_elevator_project_ids)
 
+    @api.depends(
+        "teim_elevator_project_ids",
+        "teim_elevator_project_ids.unit_ids",
+        "site_elevator_count",
+        "site_lift_ids",
+        "order_ids.order_line.product_uom_qty",
+        "order_ids.order_line.product_id",
+        "order_ids.state",
+    )
+    def _compute_teim_units_pending(self):
+        for lead in self:
+            sale = lead._teim_elevator_sale_order()
+            needed = len(lead._teim_unit_specs(sale))
+            created_units = len(lead.teim_elevator_project_ids.mapped("unit_ids"))
+            if not created_units:
+                created_units = len(lead.teim_elevator_project_ids)
+            lead.teim_units_pending = created_units < needed
+
+    @api.onchange("site_elevator_count")
+    def _onchange_site_elevator_count(self):
+        if not self.is_elevator_crm or self.site_elevator_count <= 0:
+            return
+        existing_names = set(self.site_lift_ids.mapped("name"))
+        commands = []
+        for index in range(1, self.site_elevator_count + 1):
+            name = "L%s" % index
+            if name not in existing_names and len(self.site_lift_ids) + len(commands) < self.site_elevator_count:
+                commands.append(fields.Command.create({"name": name}))
+        if commands:
+            self.site_lift_ids = commands
+
+    def _teim_ensure_site_lifts(self):
+        Lift = self.env["teim.site.lift"]
+        for lead in self.filtered("is_elevator_crm"):
+            count = lead.site_elevator_count or 0
+            if count <= 0:
+                continue
+            existing_names = set(lead.site_lift_ids.mapped("name"))
+            for index in range(1, count + 1):
+                if len(lead.site_lift_ids) >= count:
+                    break
+                name = "L%s" % index
+                if name in existing_names:
+                    continue
+                Lift.create({
+                    "lead_id": lead.id,
+                    "name": name,
+                })
+                existing_names.add(name)
+
+    def _teim_elevator_sale_qty(self, sale):
+        if not sale:
+            return 0
+        lines = sale.order_line.filtered(
+            lambda line: line.product_id.is_elevator and not line.display_type
+        )
+        return int(sum(lines.mapped("product_uom_qty")))
+
+    def _teim_unit_specs(self, sale=None):
+        self.ensure_one()
+        specs = []
+        if self.site_lift_ids:
+            for index, lift in enumerate(self.site_lift_ids.sorted("id"), start=1):
+                specs.append({
+                    "unit_index": index,
+                    "unit_ref": (lift.name or "").strip() or "L%s" % index,
+                    "site_lift_id": lift.id,
+                    "floors": len(lift.landing_ids) or self.tech_floors,
+                })
+            return specs
+        count = self.site_elevator_count or self._teim_elevator_sale_qty(sale) or 1
+        count = max(int(count), 1)
+        for index in range(1, count + 1):
+            specs.append({
+                "unit_index": index,
+                "unit_ref": "L%s" % index,
+                "site_lift_id": False,
+                "floors": self.tech_floors,
+            })
+        return specs
+
     def action_view_vendor_quotations(self):
         self.ensure_one()
         action = {
@@ -284,6 +446,31 @@ class CrmLead(models.Model):
         else:
             action["view_mode"] = "list,form"
         return action
+
+    def _prepare_opportunity_quotation_context(self):
+        quotation_context = super()._prepare_opportunity_quotation_context()
+        if self.is_elevator_crm:
+            quotation_context["default_workshop_sale_channel"] = "elevator"
+        return quotation_context
+
+    def action_new_quotation(self):
+        self.ensure_one()
+        if self.is_elevator_crm:
+            return {
+                "type": "ir.actions.act_window",
+                "name": _("Cost Breakdown Quotation"),
+                "res_model": "teim.cost.breakdown.quotation.wizard",
+                "view_mode": "form",
+                "target": "new",
+                "context": {
+                    "default_lead_id": self.id,
+                },
+            }
+        return super().action_new_quotation()
+
+    def _teim_blank_quotation_action(self):
+        self.ensure_one()
+        return super().action_new_quotation()
 
     def action_vendor_quotation(self):
         self.ensure_one()
@@ -312,64 +499,99 @@ class CrmLead(models.Model):
 
     def action_create_elevator_project(self):
         self.ensure_one()
+        created = self._teim_ensure_elevator_projects()
         projects = self.teim_elevator_project_ids
-        if not projects:
-            projects = self._teim_create_elevator_project()
-        if len(projects) == 1 and not projects.survey_id:
-            survey = self.env["teim.site.survey"].create({
-                "elevator_project_id": projects.id,
-                "shaft_width": self.site_shaft_width,
-                "shaft_depth": self.site_shaft_depth,
-                "pit_depth": self.site_pit_depth,
-                "overhead_height": self.site_overhead_height,
-                "machine_room_available": self.site_machine_room_available,
-                "power_supply": self.site_power_supply,
-                "door_opening_width": self.site_door_opening_width,
-                "door_opening_height": self.site_door_opening_height,
-                "floor_levels": self.site_floor_levels,
-                "structural_requirements": self.site_structural_requirements,
-                "customer_requirements": self.site_customer_requirements,
-                "problems_constraints": self.site_problems_constraints,
-                "required_modifications": self.site_required_modifications,
-                "attachment_ids": [(6, 0, self.site_attachment_ids.ids)],
-            })
+        surveys = self.env["teim.site.survey"]
+        for project in projects:
+            for unit in project.unit_ids.filtered(lambda item: not item.survey_id):
+                surveys |= self.env["teim.site.survey"].create(
+                    self._teim_prepare_unit_survey_vals(project, unit)
+                )
+        if len(surveys) == 1 and len(projects) == 1:
             return {
                 "type": "ir.actions.act_window",
                 "name": _("Site Survey"),
                 "res_model": "teim.site.survey",
                 "view_mode": "form",
-                "res_id": survey.id,
+                "res_id": surveys.id,
                 "target": "new",
             }
         return self._teim_open_elevator_projects(projects)
 
-    def _teim_create_elevator_project(self):
+    def _teim_prepare_unit_survey_vals(self, project, unit=None):
         self.ensure_one()
-        if not self.partner_id:
-            raise UserError(_("Set the customer on this request before creating a project."))
-        sale = self._teim_elevator_sale_order()
-        if not sale or not self.teim_purchase_order_ids:
-            raise UserError(_("Create a sales quotation and a vendor quotation first."))
+        unit = unit or project.current_unit_id
+        return {
+            "elevator_project_id": project.id,
+            "unit_id": unit.id if unit else False,
+            "shaft_width": self.site_shaft_width,
+            "shaft_depth": self.site_shaft_depth,
+            "pit_depth": self.site_pit_depth,
+            "overhead_height": self.site_overhead_height,
+            "machine_room_available": self.site_machine_room_available,
+            "power_supply": self.site_power_supply,
+            "door_opening_width": self.site_door_opening_width,
+            "door_opening_height": self.site_door_opening_height,
+            "floor_levels": self.site_floor_levels,
+            "structural_requirements": self.site_structural_requirements,
+            "customer_requirements": self.site_customer_requirements,
+            "problems_constraints": self.site_problems_constraints,
+            "required_modifications": self.site_required_modifications,
+            "attachment_ids": [(6, 0, self.site_attachment_ids.ids)],
+        }
+
+    def _teim_job_contract_value(self, sale):
+        self.ensure_one()
+        orders = self.order_ids.filtered(
+            lambda order: order.state != "cancel"
+            and not order.teim_service_request_id
+            and not order.teim_maintenance_agreement_id
+        )
+        if sale:
+            orders |= sale
+        total = 0.0
+        for order in orders:
+            elevator_lines = order.order_line.filtered(
+                lambda line: line.product_id.is_elevator and not line.display_type
+            )
+            total += sum(elevator_lines.mapped("price_subtotal")) if elevator_lines else order.amount_untaxed
+        return total
+
+    def _teim_unit_contract_value(self, sale, unit_count):
+        total = self._teim_job_contract_value(sale)
+        return total / unit_count if unit_count else total
+
+    def _teim_prepare_job_project_vals(self, sale, specs, contract_value):
+        self.ensure_one()
+        first = specs[0] if specs else {
+            "unit_index": 1,
+            "unit_ref": "L1",
+            "site_lift_id": False,
+            "floors": self.tech_floors,
+        }
         elevator_line = sale.order_line.filtered(
             lambda line: line.product_id.is_elevator and not line.display_type
-        )[:1]
-        project = self.env["teim.elevator.project"].create({
+        )[:1] if sale else self.env["sale.order.line"]
+        return {
             "partner_id": self.partner_id.id,
             "lead_id": self.id,
-            "sale_order_id": sale.id,
+            "sale_order_id": sale.id if sale else False,
             "sale_order_line_id": elevator_line.id,
-            "company_id": sale.company_id.id,
-            "contract_value": (
-                elevator_line.price_subtotal if elevator_line else sale.amount_untaxed
-            ),
+            "company_id": sale.company_id.id if sale else self.company_id.id,
+            "contract_value": contract_value,
             "state": "installation",
+            "site_name": self.site_project_name,
+            "location": first["unit_ref"],
+            "unit_index": first["unit_index"],
+            "unit_ref": first["unit_ref"],
+            "site_lift_id": first.get("site_lift_id") or False,
             "elevator_type": self.tech_elevator_type.id,
             "brand": self.tech_brand.id,
             "model": self.tech_model.id,
             "landing_doors": self.tech_landing_doors,
             "capacity_kg": self.tech_capacity_kg,
             "capacity_persons": self.tech_capacity_persons,
-            "floors": self.tech_floors,
+            "floors": first.get("floors") or self.tech_floors,
             "stops": self.tech_stops,
             "speed_ms": self.tech_speed_ms,
             "drive_type": self.tech_drive_type.id,
@@ -379,11 +601,57 @@ class CrmLead(models.Model):
             "cabin_width": self.tech_cabin_width,
             "cabin_depth": self.tech_cabin_depth,
             "cabin_height": self.tech_cabin_height,
-        })
-        self.teim_purchase_order_ids.filtered(
-            lambda order: not order.teim_elevator_project_id
-        ).write({"teim_elevator_project_id": project.id})
-        return project
+            "ex_work_date": sale.ex_work_date if sale else False,
+        }
+
+    def _teim_ensure_elevator_projects(self, sale=None, require_purchase=True):
+        self.ensure_one()
+        sale = sale or self._teim_elevator_sale_order()
+        if not self.partner_id and sale and sale.partner_id:
+            self.partner_id = sale.partner_id
+        if not self.partner_id:
+            raise UserError(_("Set the customer on this request before creating a project."))
+        if not sale or (require_purchase and not self.teim_purchase_order_ids):
+            raise UserError(_("Create a sales quotation and a vendor quotation first."))
+        self._teim_ensure_site_lifts()
+        specs = self._teim_unit_specs(sale)
+        contract_value = self._teim_job_contract_value(sale)
+        created = self.env["teim.elevator.project"]
+        project = self.teim_elevator_project_ids.sorted("id")[:1]
+        if not project:
+            created = self.env["teim.elevator.project"].create(
+                self._teim_prepare_job_project_vals(sale, specs, contract_value)
+            )
+            project = created
+        else:
+            vals = {}
+            if sale and not project.sale_order_id:
+                elevator_line = sale.order_line.filtered(
+                    lambda line: line.product_id.is_elevator and not line.display_type
+                )[:1]
+                vals.update({
+                    "sale_order_id": sale.id,
+                    "sale_order_line_id": project.sale_order_line_id.id or elevator_line.id,
+                    "lead_id": self.id,
+                })
+            if sale and project.state == "installation":
+                vals["contract_value"] = contract_value
+            if vals:
+                project.write(vals)
+        project._teim_ensure_units(specs)
+        if sale:
+            project.unit_ids.filtered(lambda unit: not unit.sale_order_id).write({
+                "sale_order_id": sale.id,
+            })
+        first_project = project
+        if first_project:
+            self.teim_purchase_order_ids.filtered(
+                lambda order: not order.teim_elevator_project_id
+            ).write({"teim_elevator_project_id": first_project.id})
+        return created
+
+    def _teim_create_elevator_project(self):
+        return self._teim_ensure_elevator_projects()
 
     def _teim_open_elevator_projects(self, projects):
         self.ensure_one()

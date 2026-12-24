@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="teim_quality_fail_rework_wizard_view_form" model="ir.ui.view">
+        <field name="name">teim.quality.fail.rework.wizard.form</field>
+        <field name="model">teim.quality.fail.rework.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Fail and Start Rework">
+                <group>
+                    <field name="task_id" readonly="1"/>
+                    <field name="elevator_project_id" readonly="1"/>
+                    <field name="allowed_task_ids" invisible="1"/>
+                    <field name="work_task_ids" widget="many2many_tags"
+                           domain="[('id', 'in', allowed_task_ids)]"
+                           options="{'no_create': True}"/>
+                    <field name="notes" placeholder="Describe the failed item and the rework needed."/>
+                </group>
+                <footer>
+                    <button name="action_confirm" string="Fail and Start Rework" type="object" class="btn-primary"/>
+                    <button string="Discard" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

@@ -67,6 +67,12 @@ class TeimChecklistItem(models.Model):
         ondelete="cascade",
         index=True,
     )
+    unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
+        ondelete="cascade",
+        index=True,
+    )
     task_id = fields.Many2one(
         comodel_name="project.task",
         string="Installation Task",

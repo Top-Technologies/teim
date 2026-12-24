@@ -5,9 +5,20 @@
         <div class="o_teim_dashboard o_action" t-att-class="{ 'o_teim_is_refreshing': state.refreshing }">
             <t t-if="state.loading">
                 <div class="o_teim_skeleton">
-                    <div class="o_teim_skeleton_line o_teim_skeleton_title"/>
+                    <div class="o_teim_skeleton_header">
+                        <div>
+                            <div class="o_teim_skeleton_line o_teim_skeleton_kicker"/>
+                            <div class="o_teim_skeleton_line o_teim_skeleton_title"/>
+                        </div>
+                        <div class="o_teim_skeleton_line o_teim_skeleton_tools"/>
+                    </div>
                     <div class="o_teim_kpi_grid">
                         <div class="o_teim_skeleton_card" t-foreach="[1,2,3,4,5,6,7,8]" t-as="card" t-key="card"/>
+                    </div>
+                    <div class="o_teim_skeleton_panel"/>
+                    <div class="o_teim_split">
+                        <div class="o_teim_skeleton_panel o_teim_skeleton_panel_tall"/>
+                        <div class="o_teim_skeleton_panel o_teim_skeleton_panel_tall"/>
                     </div>
                 </div>
             </t>
@@ -25,12 +36,21 @@
                             <span class="o_teim_role" t-esc="roleLabel"/>
                         </p>
                         <h1>Elevator Operations Dashboard</h1>
-                        <p class="o_teim_subtitle">Monitor projects, installation progress, quality, commissioning, warranty, and service operations.</p>
+                        <p class="o_teim_subtitle">Monitor projects, lift units, installation progress, quality, commissioning, warranty, and service operations.</p>
                     </div>
                     <div class="o_teim_header_tools">
                         <div class="o_teim_today">
                             <i class="fa fa-calendar-o" aria-hidden="true"/>
                             <span t-esc="formatDate(state.data.meta.today)"/>
+                        </div>
+                        <div class="o_teim_presets" role="group" aria-label="Quick date range">
+                            <button type="button"
+                                t-foreach="datePresets"
+                                t-as="preset"
+                                t-key="preset.key"
+                                t-attf-class="o_teim_preset_btn {{state.datePreset === preset.key ? 'o_teim_preset_active' : ''}}"
+                                t-on-click="() => this.applyDatePreset(preset)"
+                                t-esc="preset.label"/>
                         </div>
                         <label class="o_teim_field">
                             <span>From</span>
@@ -42,7 +62,7 @@
                         </label>
                         <label class="o_teim_field" t-if="state.data.meta.companies.length &gt; 1">
                             <span>Company</span>
-                            <select class="form-select form-select-sm" t-model="state.companyId">
+                            <select class="form-select form-select-sm" t-model="state.companyId" t-on-change="applyFilters">
                                 <option value="">All companies</option>
                                 <t t-foreach="state.data.meta.companies" t-as="company" t-key="company.id">
                                     <option t-att-value="company.id" t-esc="company.name"/>
@@ -51,7 +71,7 @@
                         </label>
                         <button type="button" class="btn btn-secondary btn-sm" t-on-click="applyFilters">Apply</button>
                         <button type="button" class="btn btn-primary btn-sm o_teim_refresh" t-on-click="() => this.load(false)">
-                            <i class="fa fa-refresh" aria-hidden="true"/> Refresh
+                            <i t-attf-class="fa fa-refresh {{state.refreshing ? 'fa-spin' : ''}}" aria-hidden="true"/> Refresh
                         </button>
                     </div>
                 </header>
@@ -67,14 +87,15 @@
                             <span class="o_teim_kpi_value" t-esc="kpi.value"/>
                             <span class="o_teim_kpi_hint" t-esc="kpi.hint"/>
                         </span>
+                        <i class="fa fa-angle-right o_teim_kpi_arrow" aria-hidden="true"/>
                     </button>
                 </section>
 
                 <section class="o_teim_panel">
                     <div class="o_teim_panel_head">
                         <div>
-                            <h2>Project lifecycle</h2>
-                            <p>Where elevator projects sit in the current workflow.</p>
+                            <h2>Unit lifecycle</h2>
+                            <p>Where lift units sit in the current workflow. A project can have units in different stages.</p>
                         </div>
                     </div>
                     <div class="o_teim_lifecycle_bar" t-if="hasStatusChart()">
@@ -119,8 +140,8 @@
                     <article class="o_teim_panel">
                         <div class="o_teim_panel_head">
                             <div>
-                                <h2>Project status</h2>
-                                <p>Current stage distribution.</p>
+                                <h2>Unit status</h2>
+                                <p>Current lift-unit stage distribution.</p>
                             </div>
                         </div>
                         <div class="o_teim_chart" t-if="hasStatusChart()">
@@ -160,12 +181,20 @@
                         <div>
                             <h2>Installation progress</h2>
                             <p>
-                                Average project progress <t t-esc="state.data.installation.average_progress"/>%.
-                                <t t-if="state.data.installation.material_availability !== false &amp;&amp; state.data.installation.material_availability !== null">
-                                    Material availability <t t-esc="state.data.installation.material_availability"/>%.
-                                </t>
+                                Workstream task breakdown (done, pending, blocked). Click any bar or card to inspect records.
                             </p>
                         </div>
+                        <div class="o_teim_install_summary">
+                            <span class="o_teim_summary_pill">
+                                Avg. progress <strong t-esc="state.data.installation.average_progress + '%'"/>
+                            </span>
+                            <span class="o_teim_summary_pill" t-if="state.data.installation.material_availability !== false &amp;&amp; state.data.installation.material_availability !== null">
+                                Material availability <strong t-esc="state.data.installation.material_availability + '%'"/>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="o_teim_chart o_teim_chart_install" t-if="hasInstallationChart()">
+                        <canvas t-ref="installationChart"/>
                     </div>
                     <div class="o_teim_progress_list">
                         <button type="button" class="o_teim_progress" t-foreach="state.data.installation.groups" t-as="group" t-key="group.key" t-on-click="() => this.openInstall(group)">
@@ -193,6 +222,9 @@
                                 <h2>Needs your attention</h2>
                                 <p>Overdue items are dated and still open. Other rows are waiting for the next step.</p>
                             </div>
+                        </div>
+                        <div class="o_teim_chart o_teim_chart_mini" t-if="hasAttentionChart()">
+                            <canvas t-ref="attentionChart"/>
                         </div>
                         <ul class="o_teim_attention" t-if="state.data.attention.length">
                             <li t-foreach="state.data.attention" t-as="item" t-key="item.key">
@@ -252,10 +284,27 @@
                                 <strong t-esc="card.value"/>
                             </button>
                         </div>
-                        <div class="o_teim_chart o_teim_chart_short" t-if="hasServiceChart()">
-                            <canvas t-ref="serviceChart"/>
+                        <div class="o_teim_chart_grid" t-if="hasExpiryChart() || hasServiceChart() || hasServiceTypeChart()">
+                            <div class="o_teim_chart_box" t-if="hasExpiryChart()">
+                                <h3 class="o_teim_chart_title">Upcoming expirations (30 / 60 / 90 days)</h3>
+                                <div class="o_teim_chart o_teim_chart_short">
+                                    <canvas t-ref="expiryChart"/>
+                                </div>
+                            </div>
+                            <div class="o_teim_chart_box" t-if="hasServiceTypeChart()">
+                                <h3 class="o_teim_chart_title">Service requests by type</h3>
+                                <div class="o_teim_chart o_teim_chart_short">
+                                    <canvas t-ref="serviceTypeChart"/>
+                                </div>
+                            </div>
                         </div>
-                        <p class="o_teim_note" t-if="state.data.service and !hasServiceChart()">No service requests were created in this period.</p>
+                        <div class="o_teim_chart_box o_teim_chart_box_full" t-if="hasServiceChart()">
+                            <h3 class="o_teim_chart_title">Service requests by state (selected period)</h3>
+                            <div class="o_teim_chart o_teim_chart_short">
+                                <canvas t-ref="serviceChart"/>
+                            </div>
+                        </div>
+                        <p class="o_teim_note" t-if="state.data.service and !hasServiceChart() and !hasServiceTypeChart()">No service requests were created in this period.</p>
                         <div class="o_teim_table_wrap" t-if="state.data.service and state.data.service.requests.length">
                             <table class="o_teim_table">
                                 <thead>
@@ -295,33 +344,62 @@
                     <div class="o_teim_panel_head">
                         <div>
                             <h2>Recent projects</h2>
-                            <p>These are the same elevator projects used in the rest of TEIM.</p>
+                            <p>Each project lists its lift units. Open a project and select a unit to see that unit separately.</p>
                         </div>
                         <div class="o_teim_table_tools">
-                            <input class="form-control form-control-sm" type="search" placeholder="Search project, customer, or site" t-model="state.projectSearch" t-on-keydown="onSearchKeydown"/>
+                            <div class="o_teim_search_wrap">
+                                <input class="form-control form-control-sm" type="search" placeholder="Search project, unit, customer, or site" t-model="state.projectSearch" t-on-keydown="onSearchKeydown"/>
+                                <button t-if="state.projectSearch" type="button" class="o_teim_search_clear" title="Clear search" t-on-click="clearProjectSearch">
+                                    <i class="fa fa-times" aria-hidden="true"/>
+                                </button>
+                            </div>
                             <button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.reloadProjects(0)">Search</button>
                         </div>
+                    </div>
+                    <div class="o_teim_stage_filters">
+                        <button type="button"
+                            t-attf-class="o_teim_filter_chip {{!state.projectStage ? 'o_teim_filter_chip_active' : ''}}"
+                            t-on-click="() => this.filterProjectStage('')">All stages</button>
+                        <button type="button"
+                            t-foreach="state.data.lifecycle"
+                            t-as="stage"
+                            t-key="stage.key"
+                            t-attf-class="o_teim_filter_chip {{state.projectStage === stage.key ? 'o_teim_filter_chip_active' : ''}}"
+                            t-on-click="() => this.filterProjectStage(stage.key)">
+                            <t t-esc="stage.label"/>
+                        </button>
                     </div>
                     <div class="o_teim_table_wrap" t-att-class="{ 'o_teim_is_refreshing': state.projectsLoading }">
                         <table class="o_teim_table" t-if="state.projects.records.length">
                             <thead>
                                 <tr>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('name')">Project</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('site')">Site</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('customer')">Customer</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('state')">Stage</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('manager')">Project manager</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('progress')">Progress</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('end')">Planned end</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('warranty_end')">Warranty end</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('cpsi')">Next CPSI</button></th>
-                                    <th><button type="button" t-on-click="() => this.toggleSort('contract_end')">Contract end</button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('name') }" t-on-click="() => this.toggleSort('name')">Project <i t-attf-class="fa {{sortIcon('name')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('units') }" t-on-click="() => this.toggleSort('units')">Units <i t-attf-class="fa {{sortIcon('units')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('site') }" t-on-click="() => this.toggleSort('site')">Site <i t-attf-class="fa {{sortIcon('site')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('customer') }" t-on-click="() => this.toggleSort('customer')">Customer <i t-attf-class="fa {{sortIcon('customer')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('state') }" t-on-click="() => this.toggleSort('state')">Stage <i t-attf-class="fa {{sortIcon('state')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('manager') }" t-on-click="() => this.toggleSort('manager')">Project manager <i t-attf-class="fa {{sortIcon('manager')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('progress') }" t-on-click="() => this.toggleSort('progress')">Progress <i t-attf-class="fa {{sortIcon('progress')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('end') }" t-on-click="() => this.toggleSort('end')">Planned end <i t-attf-class="fa {{sortIcon('end')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('warranty_end') }" t-on-click="() => this.toggleSort('warranty_end')">Warranty end <i t-attf-class="fa {{sortIcon('warranty_end')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('cpsi') }" t-on-click="() => this.toggleSort('cpsi')">Next CPSI <i t-attf-class="fa {{sortIcon('cpsi')}}" aria-hidden="true"/></button></th>
+                                    <th><button type="button" t-att-class="{ 'o_teim_sorted': isSorted('contract_end') }" t-on-click="() => this.toggleSort('contract_end')">Contract end <i t-attf-class="fa {{sortIcon('contract_end')}}" aria-hidden="true"/></button></th>
                                     <th/>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr t-foreach="state.projects.records" t-as="project" t-key="project.id">
                                     <td><button type="button" class="o_teim_link" t-on-click="() => this.openProject(project)" t-esc="project.name"/></td>
+                                    <td>
+                                        <div class="o_teim_unit_chips" t-if="project.units and project.units.length">
+                                            <span t-foreach="project.units" t-as="unit" t-key="unit.id"
+                                                t-attf-class="o_teim_badge o_teim_badge_{{unit.state}}"
+                                                t-attf-title="{{unit.ref}} · {{unit.state_label}}">
+                                                <t t-esc="unit.ref"/>
+                                            </span>
+                                        </div>
+                                        <span t-else="" t-esc="project.unit_summary || '—'"/>
+                                    </td>
                                     <td t-esc="project.site || '—'"/>
                                     <td t-esc="project.customer"/>
                                     <td>
@@ -400,6 +478,20 @@
                             <span>Costs in selected period</span>
                             <strong t-esc="state.data.finance.period_cost"/>
                             <em>Shown separately from the portfolio total</em>
+                        </div>
+                    </div>
+                    <div class="o_teim_chart_grid o_teim_finance_charts" t-if="hasFinanceChart() || hasManagerChart()">
+                        <div class="o_teim_chart_box" t-if="hasFinanceChart()">
+                            <h3 class="o_teim_chart_title">Revenue, cost &amp; profit overview</h3>
+                            <div class="o_teim_chart">
+                                <canvas t-ref="financeChart"/>
+                            </div>
+                        </div>
+                        <div class="o_teim_chart_box" t-if="hasManagerChart()">
+                            <h3 class="o_teim_chart_title">Project manager on-time handover rate</h3>
+                            <div class="o_teim_chart">
+                                <canvas t-ref="managerChart"/>
+                            </div>
                         </div>
                     </div>
                     <table class="o_teim_table o_teim_finance_managers" t-if="state.data.finance.managers.length">

@@ -1,6 +1,8 @@
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
+from odoo.addons.workshop_management.models.workshop_work_order import TIMER_PAUSE_REASONS
+
 
 class TeimInstallationTaskTemplate(models.Model):
     _name = "teim.installation.task.template"
@@ -20,6 +22,17 @@ class ProjectTask(models.Model):
         string="Elevator Project",
         index=True,
         ondelete="set null",
+    )
+    teim_unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
+        index=True,
+        ondelete="set null",
+    )
+    teim_unit_ref = fields.Char(
+        related="teim_unit_id.unit_ref",
+        string="Lift Unit",
+        store=True,
     )
     teim_service_request_id = fields.Many2one(
         comodel_name="teim.service.request",
@@ -49,6 +62,9 @@ class ProjectTask(models.Model):
     )
     teim_technician_id = fields.Many2one(
         related="teim_service_request_id.technician_id",
+    )
+    teim_team_leader_id = fields.Many2one(
+        related="teim_service_request_id.team_leader_id",
     )
     teim_clock_in = fields.Datetime(
         related="teim_service_request_id.clock_in",
@@ -148,6 +164,20 @@ class ProjectTask(models.Model):
         compute="_compute_teim_is_preparation_task",
     )
     teim_qc_ready = fields.Boolean(string="Quality Check Ready", copy=False)
+    teim_rework_required = fields.Boolean(string="Rework Required", copy=False)
+    teim_rework_qc_task_id = fields.Many2one(
+        comodel_name="project.task",
+        string="Rework Quality Check",
+        copy=False,
+        ondelete="set null",
+    )
+    teim_timer_pause_reason = fields.Selection(
+        selection=TIMER_PAUSE_REASONS,
+        string="Pause Reason",
+        copy=False,
+    )
+    teim_timer_pause_notes = fields.Text(string="Pause Notes", copy=False)
+    teim_timer_is_paused = fields.Boolean(compute="_compute_teim_timer_is_paused")
     teim_checklist_item_ids = fields.One2many(
         comodel_name="teim.checklist.item",
         inverse_name="task_id",
@@ -219,13 +249,94 @@ class ProjectTask(models.Model):
         self.ensure_one()
         if self.teim_is_mechanical_test and not self.teim_qc_ready:
             return _(
-                "1st Testing & Commissioning starts after Mechanical Installation is done."
+                "Mechanical Revision starts after Mechanical Installation is done."
             )
         if self.teim_is_electrical_test and not self.teim_qc_ready:
             return _(
-                "2nd Testing & Commissioning starts after Electrical Installation is done."
+                "Testing & Commissioning starts after Electrical Installation is done."
             )
         return False
+
+    def _teim_quality_work_xmlids(self):
+        self.ensure_one()
+        if self.teim_is_mechanical_test:
+            return (
+                "teim.teim_install_task_guide_rail",
+                "teim.teim_install_task_machine",
+                "teim.teim_install_task_door",
+                "teim.teim_install_task_cabin",
+                "teim.teim_install_task_counterweight",
+            )
+        if self.teim_is_electrical_test:
+            return (
+                "teim.teim_install_task_controller",
+                "teim.teim_install_task_electrical",
+                "teim.teim_install_task_safety",
+            )
+        return ()
+
+    def _teim_quality_work_tasks(self):
+        self.ensure_one()
+        elevator = self.teim_elevator_project_id
+        if not elevator:
+            return self.env["project.task"]
+        templates = self.env["teim.installation.task.template"]
+        for xmlid in self._teim_quality_work_xmlids():
+            template = self.env.ref(xmlid, raise_if_not_found=False)
+            if template:
+                templates |= template
+        return elevator.installation_project_ids.task_ids.filtered(
+            lambda task: task.teim_installation_template_id in templates
+        )
+
+    def _teim_failed_checklist_work_tasks(self):
+        self.ensure_one()
+        work_tasks = self._teim_quality_work_tasks()
+        failed_items = self.teim_elevator_project_id.checklist_item_ids.filtered(
+            lambda item: item.result == "fail"
+        )
+        failed_tasks = self.env["project.task"]
+        for item in failed_items:
+            task = item.task_id
+            if not task and item.template_item_id.installation_template_id:
+                task = work_tasks.filtered(
+                    lambda work: work.teim_installation_template_id
+                    == item.template_item_id.installation_template_id
+                )[:1]
+            if task and task in work_tasks:
+                failed_tasks |= task
+        return failed_tasks
+
+    def _teim_quality_block_message(self):
+        self.ensure_one()
+        elevator = self.teim_elevator_project_id
+        if not elevator:
+            return False
+        group = self.project_id.teim_installation_group
+        if group == "electrical" and not elevator._teim_mechanical_revision_passed():
+            if elevator._teim_quality_check_failed("mechanical") or elevator._teim_rework_pending("mechanical"):
+                return _(
+                    "Electrical Installation is blocked until Mechanical Revision rework is completed and passed."
+                )
+            if elevator._teim_mechanical_work_done():
+                return _("Electrical Installation is blocked until Mechanical Revision is passed.")
+        if (self._teim_is_handover_task() or group == "inspection") and (
+            elevator._teim_quality_check_failed("electrical")
+            or elevator._teim_rework_pending("electrical")
+            or (
+                elevator._teim_electrical_work_done()
+                and not elevator._teim_testing_commissioning_passed()
+            )
+        ):
+            return _(
+                "Handover cannot proceed until Testing & Commissioning rework is completed and passed."
+            )
+        return False
+
+    @api.depends("timer_pause", "teim_timer_pause_reason")
+    def _compute_teim_timer_is_paused(self):
+        for task in self:
+            task.teim_timer_is_paused = bool(task.timer_pause or task.teim_timer_pause_reason)
 
     def _teim_is_preparation_task(self):
         self.ensure_one()
@@ -255,7 +366,29 @@ class ProjectTask(models.Model):
         self._teim_record_preparation_result("pass_minor")
 
     def action_teim_preparation_fail(self):
+        quality_tasks = self.filtered(
+            lambda task: task.teim_is_mechanical_test or task.teim_is_electrical_test
+        )
+        if quality_tasks:
+            return quality_tasks[:1]._teim_open_fail_rework_wizard()
         self._teim_record_preparation_result("fail")
+
+    def _teim_open_fail_rework_wizard(self):
+        self.ensure_one()
+        message = self._teim_qc_block_message()
+        if message:
+            raise UserError(message)
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Fail and Start Rework"),
+            "res_model": "teim.quality.fail.rework.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {
+                "default_task_id": self.id,
+                "default_elevator_project_id": self.teim_elevator_project_id.id,
+            },
+        }
 
     def _teim_record_preparation_result(self, result):
         for task in self:
@@ -268,12 +401,83 @@ class ProjectTask(models.Model):
                 task.state = "1_done"
                 task.teim_progress = 100.0
                 task.teim_actual_date_end = fields.Date.context_today(self)
+                task.teim_qc_ready = True
                 task._teim_set_installation_stage("Done", fold=True)
                 task._teim_sync_commissioning_menu(result)
+                task._teim_clear_rework_flags()
+                if task.teim_elevator_project_id:
+                    task.teim_elevator_project_id._teim_unlock_quality_blocked_tasks()
             else:
                 task.teim_progress = 0.0
+                task.teim_qc_ready = False
                 task._teim_set_installation_stage("Blocked")
                 task._teim_sync_commissioning_menu(result)
+
+    def _teim_apply_quality_fail(self, work_tasks, notes=False):
+        self.ensure_one()
+        message = self._teim_qc_block_message()
+        if message:
+            raise UserError(message)
+        allowed = self._teim_quality_work_tasks()
+        work_tasks = work_tasks & allowed
+        if not work_tasks:
+            raise UserError(_("Select the failed task that needs rework."))
+        self.teim_return_stage = "mechanical" if self.teim_is_mechanical_test else "electrical"
+        self._teim_record_preparation_result("fail")
+        for task in work_tasks:
+            task._teim_start_rework(self)
+        elevator = self.teim_elevator_project_id
+        if elevator:
+            elevator._teim_lock_failed_quality()
+            body = _(
+                "%(check)s failed. Rework started on: %(tasks)s.",
+                check=self.name,
+                tasks=", ".join(work_tasks.mapped("name")),
+            )
+            if notes:
+                body = "%s<br/>%s" % (body, notes)
+            elevator.message_post(body=body, subtype_xmlid="mail.mt_note")
+            self.message_post(body=body, subtype_xmlid="mail.mt_note")
+
+    def _teim_start_rework(self, quality_task):
+        self.ensure_one()
+        stage = False
+        if self.teim_elevator_project_id and self.project_id:
+            stage = self.teim_elevator_project_id._teim_installation_stage(
+                self.project_id, "In Progress"
+            )
+        vals = {
+            "state": "01_in_progress",
+            "teim_progress": 0.0,
+            "teim_actual_date_end": False,
+            "teim_rework_required": True,
+            "teim_rework_qc_task_id": quality_task.id,
+        }
+        if "fsm_done" in self._fields:
+            vals["fsm_done"] = False
+        if stage:
+            vals["stage_id"] = stage.id
+        self.with_context(
+            teim_allow_payment_lock=True,
+            teim_skip_qc_gate=True,
+        ).write(vals)
+        self.message_post(
+            body=_("Rework started after %s failed.", quality_task.name),
+            subtype_xmlid="mail.mt_note",
+        )
+
+    def _teim_clear_rework_flags(self):
+        rework_tasks = self.env["project.task"].search([
+            ("teim_rework_qc_task_id", "in", self.ids),
+        ])
+        if rework_tasks:
+            rework_tasks.with_context(
+                teim_allow_payment_lock=True,
+                teim_skip_qc_gate=True,
+            ).write({
+                "teim_rework_required": False,
+                "teim_rework_qc_task_id": False,
+            })
 
     def _teim_sync_commissioning_menu(self, result):
         certificates = self.env["teim.commissioning.certificate"].sudo().search([
@@ -308,6 +512,9 @@ class ProjectTask(models.Model):
             return _(
                 "Handover cannot proceed until the final invoice is posted and paid."
             )
+        quality_message = self._teim_quality_block_message()
+        if quality_message:
+            return quality_message
         group = self.project_id.teim_installation_group
         if elevator._teim_phase_is_open(group):
             return False
@@ -360,6 +567,12 @@ class ProjectTask(models.Model):
         result = super().write(vals)
         if not self.env.context.get("teim_skip_qc_gate"):
             done = self.filtered(lambda task: task._teim_task_is_done())
+            rework_done = done.filtered("teim_rework_required")
+            if rework_done:
+                rework_done.with_context(
+                    teim_allow_payment_lock=True,
+                    teim_skip_qc_gate=True,
+                ).write({"teim_rework_required": False})
             done.mapped("teim_elevator_project_id")._teim_trigger_quality_checks()
         return result
 
@@ -375,6 +588,49 @@ class ProjectTask(models.Model):
     def action_teim_clock_out(self):
         self.mapped("teim_service_request_id").action_clock_out()
 
+    def _teim_uses_pause_reason(self):
+        self.ensure_one()
+        return bool(self.teim_elevator_project_id or self.teim_service_request_id)
+
+    def action_open_teim_pause_timer_wizard(self):
+        self.ensure_one()
+        if not self.timer_start or self.timer_pause:
+            raise UserError(_("Timer is not running on %s.") % self.name)
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Pause Timer"),
+            "res_model": "teim.task.timer.pause.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {"default_task_id": self.id},
+        }
+
+    def action_teim_timer_pause(self, reason, notes=False):
+        if not reason:
+            raise UserError(_("Select a pause reason before pausing the timer."))
+        valid_codes = {code for code, _label in TIMER_PAUSE_REASONS}
+        if reason not in valid_codes:
+            raise UserError(_("Invalid pause reason."))
+        for task in self:
+            if not task.timer_start or task.timer_pause:
+                raise UserError(_("Timer is not running on %s.") % task.name)
+            task.with_context(teim_pause_reason=reason).action_timer_pause()
+            reason_label = dict(TIMER_PAUSE_REASONS).get(reason) or reason
+            task.write({
+                "teim_timer_pause_reason": reason,
+                "teim_timer_pause_notes": notes or False,
+            })
+            message = _("Timesheet timer paused (%s).") % reason_label
+            if notes:
+                message = "%s<br/>%s" % (message, notes)
+            task.message_post(body=message, subtype_xmlid="mail.mt_note")
+
+    def action_timer_pause(self):
+        teim_tasks = self.filtered(lambda task: task._teim_uses_pause_reason())
+        if teim_tasks and not self.env.context.get("teim_pause_reason"):
+            return teim_tasks[:1].action_open_teim_pause_timer_wizard()
+        return super().action_timer_pause()
+
     def action_timer_start(self):
         maintenance = self.filtered(lambda task: task.teim_request_type == "maintenance")
         for task in maintenance:
@@ -385,7 +641,20 @@ class ProjectTask(models.Model):
         if others:
             others._teim_check_mechanical_advance()
             others._teim_check_quality_gate()
-        return super().action_timer_start()
+        paused = self.filtered("teim_timer_pause_reason")
+        result = super().action_timer_start()
+        for task in paused:
+            previous = dict(TIMER_PAUSE_REASONS).get(task.teim_timer_pause_reason)
+            task.write({
+                "teim_timer_pause_reason": False,
+                "teim_timer_pause_notes": False,
+            })
+            if previous:
+                task.message_post(
+                    body=_("Timesheet timer resumed (was paused: %s).") % previous,
+                    subtype_xmlid="mail.mt_note",
+                )
+        return result
 
     def action_fsm_validate(self, stop_running_timers=False):
         maintenance = self.filtered(lambda task: task.teim_request_type == "maintenance")
@@ -403,6 +672,7 @@ class ProjectTask(models.Model):
 
     def action_teim_start(self):
         self._teim_check_mechanical_advance()
+        self._teim_check_quality_gate()
         for task in self:
             task.teim_actual_date_start = fields.Date.context_today(self)
             task.state = "01_in_progress"
@@ -410,6 +680,7 @@ class ProjectTask(models.Model):
 
     def action_teim_complete(self):
         self._teim_check_mechanical_advance()
+        self._teim_check_quality_gate()
         for task in self:
             task.teim_progress = 100.0
             task.teim_actual_date_end = fields.Date.context_today(self)

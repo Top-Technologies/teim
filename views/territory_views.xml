@@ -7,6 +7,7 @@
         <field name="arch" type="xml">
             <list>
                 <field name="name"/>
+                <field name="team_leader_id"/>
                 <field name="technician_id"/>
                 <field name="company_id" groups="base.group_multi_company"/>
             </list>
@@ -23,6 +24,7 @@
                         <h1><field name="name" placeholder="Territory"/></h1>
                     </div>
                     <group>
+                        <field name="team_leader_id"/>
                         <field name="technician_id"/>
                         <field name="company_id" groups="base.group_multi_company"/>
                         <field name="active"/>

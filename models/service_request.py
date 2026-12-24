@@ -2,6 +2,8 @@ from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 from odoo.tools.float_utils import float_compare
 
+PARTS_SALE_ORDER_MIN_AMOUNT = 5000.0
+
 
 class TeimServiceRequest(models.Model):
     _name = "teim.service.request"
@@ -20,6 +22,12 @@ class TeimServiceRequest(models.Model):
         comodel_name="teim.elevator.project",
         string="Elevator Project",
         required=True,
+        ondelete="restrict",
+        index=True,
+    )
+    unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
         ondelete="restrict",
         index=True,
     )
@@ -59,6 +67,7 @@ class TeimServiceRequest(models.Model):
     request_type = fields.Selection(
         selection=[
             ("repair", "Repair"),
+            ("callback", "Call Back"),
             ("inspection", "Inspection"),
             ("maintenance", "Monthly Maintenance"),
         ],
@@ -78,6 +87,13 @@ class TeimServiceRequest(models.Model):
         string="Technician",
         tracking=True,
         copy=False,
+    )
+    team_leader_id = fields.Many2one(
+        comodel_name="hr.employee",
+        string="Team Leader",
+        related="territory_id.team_leader_id",
+        store=True,
+        readonly=True,
     )
     clock_in = fields.Datetime(string="Clock In", copy=False, tracking=True)
     clock_out = fields.Datetime(string="Clock Out", copy=False, tracking=True)
@@ -146,6 +162,14 @@ class TeimServiceRequest(models.Model):
         inverse_name="service_request_id",
         string="Parts Used",
     )
+    spare_request_ids = fields.One2many(
+        comodel_name="teim.spare.request",
+        inverse_name="service_request_id",
+        string="Spare Part Requests",
+    )
+    spare_request_count = fields.Integer(
+        compute="_compute_spare_request_count",
+    )
     purchase_order_ids = fields.One2many(
         "purchase.order",
         "teim_service_request_id",
@@ -186,6 +210,33 @@ class TeimServiceRequest(models.Model):
         store=True,
     )
     invoice_id = fields.Many2one("account.move", string="Invoice", copy=False)
+    sale_order_id = fields.Many2one(
+        "sale.order",
+        string="Sales Order",
+        copy=False,
+        ondelete="set null",
+    )
+    timesheet_id = fields.Many2one(
+        "account.analytic.line",
+        string="Timesheet Reference",
+        copy=False,
+        domain="[('project_id', '!=', False), '|', ('task_id', '=', fsm_task_id), ('teim_elevator_project_id', '=', elevator_project_id)]",
+    )
+    parts_from_stock = fields.Boolean(
+        string="Parts From Stock",
+        compute="_compute_parts_sale_flags",
+    )
+    parts_sale_amount = fields.Monetary(
+        string="Stock Parts Sale Amount",
+        currency_field="currency_id",
+        compute="_compute_parts_sale_flags",
+    )
+    can_create_parts_sale_order = fields.Boolean(
+        compute="_compute_parts_sale_flags",
+    )
+    has_parts_shortage = fields.Boolean(
+        compute="_compute_parts_sale_flags",
+    )
     analytic_line_id = fields.Many2one(
         "account.analytic.line",
         string="Analytic Cost Line",
@@ -218,6 +269,77 @@ class TeimServiceRequest(models.Model):
             if not req.helpdesk_ticket_id:
                 req._create_helpdesk_ticket()
         return requests
+
+    @api.depends(
+        "line_ids.quantity",
+        "line_ids.product_id",
+        "line_ids.stock_move_id",
+        "currency_id",
+        "company_id",
+        "is_under_warranty",
+        "sale_order_id",
+        "parts_cost",
+    )
+    def _compute_parts_sale_flags(self):
+        for req in self:
+            stock_lines = req._teim_stock_part_lines()
+            amount = req._teim_parts_sale_amount(req.line_ids)
+            shortage = req._teim_parts_shortage_lines()
+            req.parts_from_stock = bool(stock_lines)
+            req.parts_sale_amount = amount
+            req.has_parts_shortage = bool(shortage)
+            req.can_create_parts_sale_order = bool(
+                req.line_ids
+                and not shortage
+                and not req.sale_order_id
+                and not req.is_under_warranty
+                and float_compare(
+                    max(amount, req.parts_cost or 0.0),
+                    PARTS_SALE_ORDER_MIN_AMOUNT,
+                    precision_digits=2,
+                ) >= 0
+            )
+
+    def _teim_stock_part_lines(self):
+        self.ensure_one()
+        return self.line_ids.filtered("stock_move_id")
+
+    def _teim_parts_source_location(self):
+        self.ensure_one()
+        picking_type = self.env["stock.picking.type"].search([
+            ("code", "=", "outgoing"),
+            ("company_id", "=", self.company_id.id),
+        ], limit=1)
+        return picking_type.default_location_src_id or self.env.ref(
+            "stock.stock_location_stock", raise_if_not_found=False
+        )
+
+    def _teim_parts_shortage_lines(self):
+        self.ensure_one()
+        location = self._teim_parts_source_location()
+        shortage = self.env["teim.service.request.line"]
+        for line in self.line_ids.filtered(lambda item: item.product_id and not item.stock_move_id):
+            available = line.product_id.with_context(
+                location=location.id if location else False
+            ).qty_available
+            if float_compare(available, line.quantity, precision_rounding=line.product_uom_id.rounding or 0.01) < 0:
+                shortage |= line
+        return shortage
+
+    def _teim_parts_sale_amount(self, lines=None):
+        self.ensure_one()
+        lines = self.line_ids if lines is None else lines
+        company = self.company_id or self.env.company
+        company_currency = company.currency_id
+        currency = self.currency_id or company_currency
+        today = fields.Date.context_today(self)
+        amount = 0.0
+        for line in lines:
+            price = line.product_id.lst_price if line.product_id else 0.0
+            amount += price * line.quantity
+        if company_currency and currency and company_currency != currency:
+            amount = company_currency._convert(amount, currency, company, today)
+        return amount
 
     @api.depends("line_ids.subtotal")
     def _compute_repair_cost(self):
@@ -426,7 +548,7 @@ class TeimServiceRequest(models.Model):
     def _teim_request_priority_spare_parts(self, repair):
         """Urgent internal transfer for stock on hand, and an urgent purchase for the shortage."""
         self.ensure_one()
-        if repair.picking_ids or repair.purchase_order_ids:
+        if repair.picking_ids or repair.purchase_order_ids or repair.spare_request_ids:
             return
         demand = self._teim_cpsi_spare_demand()
         if not demand:
@@ -435,42 +557,28 @@ class TeimServiceRequest(models.Model):
                 subtype_xmlid="mail.mt_note",
             )
             return
-        if not repair.line_ids:
-            self.env["teim.service.request.line"].create([
-                {
-                    "service_request_id": repair.id,
+        spare = self.env["teim.spare.request"].create({
+            "service_request_id": repair.id,
+            "notes": _("Urgent spare parts after failed SIAS / CPSI inspection %s.") % self.name,
+            "line_ids": [
+                (0, 0, {
                     "product_id": item["product"].id,
-                    "quantity": item["qty"],
-                }
+                    "qty_requested": item["qty"],
+                })
                 for item in demand
-            ])
-        warehouse, site = self._teim_spare_locations()
-        transfer_lines = []
-        purchase_lines = []
-        for item in demand:
-            product = item["product"]
-            qty = item["qty"]
-            uom = item["uom"]
-            rounding = uom.rounding or 0.01
-            on_hand = 0.0
-            if warehouse and self._teim_product_tracks_stock(product):
-                on_hand = product.with_context(location=warehouse.id).qty_available
-            move_qty = min(on_hand, qty) if float_compare(on_hand, 0.0, precision_rounding=rounding) > 0 else 0.0
-            short = qty - move_qty
-            if float_compare(move_qty, 0.0, precision_rounding=rounding) > 0:
-                transfer_lines.append((product, move_qty, uom))
-            if float_compare(short, 0.0, precision_rounding=rounding) > 0:
-                purchase_lines.append((product, short, uom))
-        created = []
-        if transfer_lines:
-            picking = self._teim_create_priority_transfer(repair, warehouse, site, transfer_lines)
-            created.append(picking.name)
-        if purchase_lines:
-            order = self._teim_create_priority_purchase(repair, purchase_lines)
-            created.append(order.name)
-        if created:
+                if item["product"].is_storable
+            ],
+        })
+        if spare.line_ids:
+            spare.action_submit()
             repair.message_post(
-                body=_("Priority spare-parts request created: %s.") % ", ".join(created),
+                body=_("Spare part request %s was submitted for the failed inspection.") % spare.name,
+                subtype_xmlid="mail.mt_note",
+            )
+        else:
+            spare.unlink()
+            repair.message_post(
+                body=_("No stocked spare parts were listed on the inspection or the bill of materials."),
                 subtype_xmlid="mail.mt_note",
             )
 
@@ -772,11 +880,154 @@ class TeimServiceRequest(models.Model):
         for req in self:
             req.state = "repair"
 
-    def action_parts_used(self):
+    @api.depends("spare_request_ids")
+    def _compute_spare_request_count(self):
         for req in self:
+            req.spare_request_count = len(req.spare_request_ids)
+
+    def action_create_spare_request(self):
+        self.ensure_one()
+        spare = self.env["teim.spare.request"].create({
+            "service_request_id": self.id,
+        })
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Spare Part Request"),
+            "res_model": "teim.spare.request",
+            "res_id": spare.id,
+            "view_mode": "form",
+            "target": "current",
+        }
+
+    def action_view_spare_requests(self):
+        self.ensure_one()
+        action = {
+            "type": "ir.actions.act_window",
+            "name": _("Spare Part Requests"),
+            "res_model": "teim.spare.request",
+            "view_mode": "list,form",
+            "domain": [("service_request_id", "=", self.id)],
+            "context": {
+                "default_service_request_id": self.id,
+            },
+        }
+        if len(self.spare_request_ids) == 1:
+            action.update({
+                "view_mode": "form",
+                "res_id": self.spare_request_ids.id,
+            })
+        return action
+
+    def _teim_sync_issued_part_lines(self):
+        issued_states = ("issued", "return_flagged", "partially_returned")
+        for req in self:
+            totals = {}
+            for spare in req.spare_request_ids.filtered(lambda item: item.state in issued_states):
+                for line in spare.line_ids:
+                    net = max((line.qty_issued or 0.0) - (line.qty_returned or 0.0), 0.0)
+                    if not line.product_id or float_compare(net, 0.0, precision_digits=2) <= 0:
+                        continue
+                    totals[line.product_id.id] = totals.get(line.product_id.id, 0.0) + net
+            existing = {line.product_id.id: line for line in req.line_ids}
+            for product_id, quantity in totals.items():
+                line = existing.get(product_id)
+                if line:
+                    line.quantity = quantity
+                else:
+                    self.env["teim.service.request.line"].create({
+                        "service_request_id": req.id,
+                        "product_id": product_id,
+                        "quantity": quantity,
+                    })
+
+    def _teim_ensure_parts_sale_order(self):
+        self.ensure_one()
+        if self.sale_order_id:
+            return self.sale_order_id
+        if self.is_under_warranty or not self.partner_id:
+            return self.env["sale.order"]
+        order = self.env["sale.order"].sudo().create({
+            "partner_id": self.partner_id.id,
+            "company_id": self.company_id.id,
+            "origin": self.name,
+            "teim_service_request_id": self.id,
+        })
+        self.sale_order_id = order.id
+        self.message_post(
+            body=_("Sales order %s was created for the issued spare parts.") % order.name,
+            subtype_xmlid="mail.mt_note",
+        )
+        return order
+
+    def _teim_sync_spare_sale_order(self):
+        issued_states = ("issued", "return_flagged", "partially_returned")
+        for req in self:
+            if req.is_under_warranty:
+                continue
+            totals = {}
+            prices = {}
+            for spare in req.spare_request_ids.filtered(lambda item: item.state in issued_states):
+                for line in spare.line_ids:
+                    net = max((line.qty_issued or 0.0) - (line.qty_returned or 0.0), 0.0)
+                    if not line.product_id:
+                        continue
+                    totals[line.product_id.id] = totals.get(line.product_id.id, 0.0) + net
+                    prices[line.product_id.id] = line.unit_price or line.product_id.lst_price
+            if not totals and not req.sale_order_id:
+                continue
+            order = req._teim_ensure_parts_sale_order()
+            if not order:
+                continue
+            if order.state not in ("draft", "sent"):
+                req.message_post(
+                    body=_(
+                        "Issued spare parts were not updated on sales order %s because it is already confirmed."
+                    ) % order.name,
+                    subtype_xmlid="mail.mt_note",
+                )
+                continue
+            order = order.sudo()
+            for product_id, quantity in totals.items():
+                sale_line = order.order_line.filtered(
+                    lambda item: item.product_id.id == product_id and not item.display_type
+                )[:1]
+                if float_compare(quantity, 0.0, precision_digits=2) <= 0:
+                    if sale_line and float_compare(sale_line.qty_invoiced or 0.0, 0.0, precision_digits=2) <= 0:
+                        sale_line.unlink()
+                    continue
+                vals = {
+                    "product_uom_qty": quantity,
+                    "price_unit": prices.get(product_id) or 0.0,
+                }
+                if sale_line:
+                    sale_line.write(vals)
+                else:
+                    product = self.env["product.product"].browse(product_id)
+                    self.env["sale.order.line"].sudo().create({
+                        "order_id": order.id,
+                        "product_id": product.id,
+                        "name": product.display_name,
+                        "product_uom_qty": quantity,
+                        "product_uom_id": product.uom_id.id,
+                        "price_unit": vals["price_unit"],
+                    })
+
+    def action_parts_used(self):
+        issued_states = ("issued", "return_flagged", "partially_returned")
+        for req in self:
+            if req.spare_request_ids:
+                open_requests = req.spare_request_ids.filtered(
+                    lambda item: item.state not in issued_states + ("rejected",)
+                )
+                if open_requests:
+                    raise UserError(_(
+                        "Issue or reject the open spare part requests before continuing."
+                    ))
+                req._teim_sync_issued_part_lines()
             if not req.line_ids:
                 raise UserError(_("Add parts used before continuing."))
-            req._create_parts_picking()
+            if not req.spare_request_ids:
+                req._create_parts_picking()
             req.state = "parts_used"
 
     def _create_parts_picking(self):
@@ -794,13 +1045,7 @@ class TeimServiceRequest(models.Model):
             ("usage", "=", "customer"),
             ("company_id", "in", [self.company_id.id, False]),
         ], limit=1)
-        shortage_lines = []
-        for line in self.line_ids:
-            available = line.product_id.with_context(
-                location=src.id
-            ).qty_available
-            if available < line.quantity:
-                shortage_lines.append(line)
+        shortage_lines = self._teim_parts_shortage_lines()
         if shortage_lines:
             return self.action_create_purchase_order(shortage_lines=shortage_lines)
         picking = self.env["stock.picking"].create({
@@ -862,6 +1107,8 @@ class TeimServiceRequest(models.Model):
                     "date": fields.Date.context_today(self),
                     "service_request_id": req.id,
                 })
+            elif req.sale_order_id:
+                continue
             elif not req.invoice_id:
                 req.invoice_id = self.env["account.move"].create({
                     "move_type": "out_invoice",
@@ -876,19 +1123,28 @@ class TeimServiceRequest(models.Model):
 
     def action_create_purchase_order(self, shortage_lines=None):
         self.ensure_one()
-        lines = shortage_lines or self.line_ids
+        lines = shortage_lines if shortage_lines is not None else self._teim_parts_shortage_lines()
         if not lines:
-            raise UserError(_("Add parts before creating a purchase order."))
+            raise UserError(_("Create a purchase order only when parts are out of stock."))
+        location = self._teim_parts_source_location()
         po_lines = []
         for line in lines:
-            seller = line.product_id._select_seller(quantity=line.quantity)
+            available = line.product_id.with_context(
+                location=location.id if location else False
+            ).qty_available
+            missing = line.quantity - max(available, 0.0)
+            if float_compare(missing, 0.0, precision_rounding=line.product_uom_id.rounding or 0.01) <= 0:
+                continue
+            seller = line.product_id._select_seller(quantity=missing)
             po_lines.append((0, 0, {
                 "product_id": line.product_id.id,
                 "name": line.product_id.display_name,
-                "product_qty": line.quantity,
+                "product_qty": missing,
                 "product_uom_id": line.product_uom_id.id,
                 "price_unit": seller.price if seller else line.product_id.standard_price,
             }))
+        if not po_lines:
+            raise UserError(_("Create a purchase order only when parts are out of stock."))
         po = self.env["purchase.order"].create({
             "partner_id": (lines[0].product_id.seller_ids[:1].partner_id.id
                            if lines and lines[0].product_id.seller_ids
@@ -902,6 +1158,58 @@ class TeimServiceRequest(models.Model):
             "name": _("Purchase Order"),
             "res_model": "purchase.order",
             "res_id": po.id,
+            "view_mode": "form",
+            "target": "current",
+        }
+
+    def action_create_sale_order(self):
+        self.ensure_one()
+        if self.sale_order_id:
+            return self.action_view_sale_order()
+        if self.is_under_warranty:
+            raise UserError(_("Warranty service does not create a parts sales order."))
+        if self._teim_parts_shortage_lines():
+            raise UserError(_("Create a purchase order first for parts that are out of stock."))
+        if not self.line_ids:
+            raise UserError(_("Add parts used before creating a sales order."))
+        amount = max(self._teim_parts_sale_amount(self.line_ids), self.parts_cost or 0.0)
+        if float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0:
+            raise UserError(_(
+                "A sales order is created only when the parts used amount is at least %(amount)s.",
+                amount=PARTS_SALE_ORDER_MIN_AMOUNT,
+            ))
+        order_lines = []
+        for line in self.line_ids:
+            order_lines.append((0, 0, {
+                "product_id": line.product_id.id,
+                "name": line.product_id.display_name,
+                "product_uom_qty": line.quantity,
+                "product_uom_id": line.product_uom_id.id,
+                "price_unit": line.product_id.lst_price,
+            }))
+        order = self.env["sale.order"].sudo().create({
+            "partner_id": self.partner_id.id,
+            "company_id": self.company_id.id,
+            "origin": self.name,
+            "teim_service_request_id": self.id,
+            "order_line": order_lines,
+        })
+        self.sale_order_id = order.id
+        self.message_post(
+            body=_("Sales order %s was created for the parts used.") % order.name,
+            subtype_xmlid="mail.mt_note",
+        )
+        return self.action_view_sale_order()
+
+    def action_view_sale_order(self):
+        self.ensure_one()
+        if not self.sale_order_id:
+            raise UserError(_("No sales order is linked to this service request."))
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Sales Order"),
+            "res_model": "sale.order",
+            "res_id": self.sale_order_id.id,
             "view_mode": "form",
             "target": "current",
         }

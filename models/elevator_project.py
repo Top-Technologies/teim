@@ -11,7 +11,7 @@ INSTALLATION_PROJECT_GROUPS = (
     ("site", "Site preparation"),
     ("mechanical", "Mechanical Installation"),
     ("electrical", "Electrical Installation"),
-    ("inspection", "Overall Inspection"),
+    ("inspection", "SIAS"),
 )
 SITE_TEMPLATE_XMLIDS = (
     "teim.teim_install_task_prep_letter",
@@ -33,7 +33,15 @@ INSTALLATION_TEMPLATE_GROUP = {
     "teim.teim_install_task_electrical": "electrical",
     "teim.teim_install_task_safety": "electrical",
     "teim.teim_install_task_commissioning": "electrical",
+    "teim.teim_install_task_customer_training": "inspection",
+    "teim.teim_install_task_audit_report": "inspection",
+    "teim.teim_install_task_open_item_list": "inspection",
 }
+SIAS_TEMPLATE_XMLIDS = (
+    "teim.teim_install_task_customer_training",
+    "teim.teim_install_task_audit_report",
+    "teim.teim_install_task_open_item_list",
+)
 MECHANICAL_WORK_TEMPLATE_XMLIDS = (
     "teim.teim_install_task_guide_rail",
     "teim.teim_install_task_machine",
@@ -61,6 +69,28 @@ STATE_ORDER = [
     "warranty",
 ]
 
+# Project fields that belong to the selected lift unit.
+UNIT_SYNC_FIELDS = (
+    "unit_index",
+    "unit_ref",
+    "site_lift_id",
+    "location",
+    "serial_no",
+    "state",
+    "survey_id",
+    "technical_design_id",
+    "handover_id",
+    "maintenance_equipment_id",
+    "commission_no",
+    "end_of_production_date",
+    "warranty_period",
+    "cpsi_status",
+    "maintenance_interval_months",
+    "next_maintenance_date",
+    "cpsi_five_year_alert_sent",
+    "warranty_alert_date",
+)
+
 
 class TeimElevatorProject(models.Model):
     _name = "teim.elevator.project"
@@ -75,6 +105,66 @@ class TeimElevatorProject(models.Model):
         readonly=True,
         default="New",
         index=True,
+    )
+    unit_ids = fields.One2many(
+        comodel_name="teim.elevator.unit",
+        inverse_name="project_id",
+        string="Lift Units",
+        copy=False,
+    )
+    current_unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
+        copy=False,
+        index=True,
+        domain="[('project_id', '=', id)]",
+        help="Select a lift unit to view that unit on this project.",
+    )
+    unit_count = fields.Integer(
+        string="Units",
+        compute="_compute_unit_count",
+        store=True,
+    )
+    unit_summary = fields.Char(
+        string="Lift Units",
+        compute="_compute_unit_count",
+        store=True,
+    )
+    unit_index = fields.Integer(
+        string="Unit No.",
+        default=1,
+        required=True,
+        copy=False,
+        index=True,
+        help="Lift unit number in the building, starting at 1.",
+    )
+    unit_ref = fields.Char(
+        string="Lift Unit",
+        default="L1",
+        required=True,
+        copy=False,
+        index=True,
+        tracking=True,
+        help="Unit reference such as L1, L2, or L3.",
+    )
+    site_lift_id = fields.Many2one(
+        comodel_name="teim.site.lift",
+        string="Site Lift",
+        copy=False,
+        ondelete="set null",
+        index=True,
+    )
+    vts_number = fields.Char(
+        related="site_lift_id.vts_number",
+        string="VTS Number",
+        store=True,
+        readonly=True,
+    )
+    reference_number = fields.Char(
+        related="site_lift_id.reference_number",
+        string="VTS Reference number",
+        store=True,
+        readonly=True,
     )
     company_id = fields.Many2one(
         comodel_name="res.company",
@@ -217,8 +307,24 @@ class TeimElevatorProject(models.Model):
         currency_field="currency_id",
         tracking=True,
     )
+    mechanical_advance_percent = fields.Float(
+        string="Mechanical Advance (%)",
+        tracking=True,
+        help="Share of this project invoiced before mechanical installation. Units can override this value.",
+    )
+    electrical_advance_percent = fields.Float(
+        string="Electrical Advance (%)",
+        tracking=True,
+        help="Share of this project invoiced before electrical installation. Units can override this value.",
+    )
     install_start_date = fields.Date(string="Install Start Date", tracking=True)
     install_end_date = fields.Date(string="Install End Date", tracking=True)
+    ex_work_date = fields.Date(string="Ex-Work Date", tracking=True)
+    preparation_letter_notified = fields.Boolean(
+        string="Preparation Letter Notified",
+        default=False,
+        copy=False,
+    )
     user_id = fields.Many2one(
         comodel_name="res.users",
         string="Project Manager",
@@ -269,6 +375,34 @@ class TeimElevatorProject(models.Model):
     next_maintenance_date = fields.Date(
         string="Next CPSI Date",
         tracking=True,
+        copy=False,
+    )
+    cpsi_status = fields.Selection(
+        selection=[
+            ("not_started", "Not Started"),
+            ("due", "Due"),
+            ("passed", "Passed"),
+            ("failed", "Failed"),
+            ("valid", "Valid"),
+        ],
+        string="CPSI Status",
+        default="not_started",
+        tracking=True,
+    )
+    cpsi_five_year_date = fields.Date(
+        string="CPSI 5 Year Date",
+        compute="_compute_cpsi_five_year",
+        store=True,
+        tracking=True,
+    )
+    cpsi_five_year_alert_date = fields.Date(
+        string="CPSI 5 Year Alert",
+        compute="_compute_cpsi_five_year",
+        store=True,
+        tracking=True,
+    )
+    cpsi_five_year_alert_sent = fields.Boolean(
+        string="CPSI 5 Year Alert Sent",
         copy=False,
     )
     maintenance_report_name = fields.Char(
@@ -330,6 +464,22 @@ class TeimElevatorProject(models.Model):
         index=True,
         help="Monthly maintenance visits are assigned to this territory's technician.",
     )
+    team_leader_id = fields.Many2one(
+        comodel_name="hr.employee",
+        string="Team Leader",
+        related="territory_id.team_leader_id",
+        store=True,
+        readonly=True,
+        help="Team leader from the project's territory.",
+    )
+    technician_id = fields.Many2one(
+        comodel_name="hr.employee",
+        string="Technician",
+        related="territory_id.technician_id",
+        store=True,
+        readonly=True,
+        help="Maintenance technician from the project's territory.",
+    )
     next_visit_date = fields.Date(
         string="Next Monthly Visit",
         tracking=True,
@@ -339,6 +489,13 @@ class TeimElevatorProject(models.Model):
         comodel_name="teim.maintenance.agreement",
         inverse_name="elevator_project_id",
         string="Maintenance Agreements",
+    )
+    maintenance_covering_agreement_ids = fields.Many2many(
+        comodel_name="teim.maintenance.agreement",
+        relation="teim_maintenance_agreement_unit_rel",
+        column1="project_id",
+        column2="agreement_id",
+        string="Covering Maintenance Agreements",
     )
     maintenance_agreement_id = fields.Many2one(
         comodel_name="teim.maintenance.agreement",
@@ -416,6 +573,11 @@ class TeimElevatorProject(models.Model):
         comodel_name="teim.handover",
         string="Handover",
         copy=False,
+    )
+    handover_ids = fields.One2many(
+        comodel_name="teim.handover",
+        inverse_name="elevator_project_id",
+        string="Handovers",
     )
     service_request_ids = fields.One2many(
         comodel_name="teim.service.request",
@@ -522,6 +684,114 @@ class TeimElevatorProject(models.Model):
         ),
     ]
 
+    @api.depends("unit_ids", "unit_ids.unit_ref")
+    def _compute_unit_count(self):
+        for project in self:
+            project.unit_count = len(project.unit_ids)
+            project.unit_summary = ", ".join(project.unit_ids.mapped("unit_ref"))
+
+    @api.depends("name", "unit_summary", "unit_ref")
+    def _compute_display_name(self):
+        for project in self:
+            label = project.unit_summary or project.unit_ref
+            if label:
+                project.display_name = "%s / %s" % (project.name, label)
+            else:
+                project.display_name = project.name
+
+    def _teim_unit_sync_vals(self):
+        self.ensure_one()
+        vals = {}
+        for field_name in UNIT_SYNC_FIELDS:
+            value = self[field_name]
+            field = self._fields[field_name]
+            vals[field_name] = value.id if field.type == "many2one" else value
+        return vals
+
+    def _teim_store_current_unit(self):
+        for project in self:
+            unit = project.current_unit_id
+            if unit:
+                unit.write(project._teim_unit_sync_vals())
+
+    def _teim_load_current_unit(self):
+        for project in self:
+            unit = project.current_unit_id
+            if not unit:
+                continue
+            vals = {}
+            for field_name in UNIT_SYNC_FIELDS:
+                value = unit[field_name]
+                field = unit._fields[field_name]
+                vals[field_name] = value.id if field.type == "many2one" else value
+            super(TeimElevatorProject, project.with_context(
+                teim_skip_unit_sync=True,
+                teim_skip_state_guard=True,
+                teim_skip_equipment_sync=True,
+            )).write(vals)
+
+    def _teim_default_unit_specs(self):
+        self.ensure_one()
+        if self.lead_id:
+            return self.lead_id._teim_unit_specs(self.sale_order_id)
+        return [{
+            "unit_index": self.unit_index or 1,
+            "unit_ref": self.unit_ref or "L1",
+            "site_lift_id": self.site_lift_id.id,
+            "floors": self.floors,
+        }]
+
+    def _teim_ensure_units(self, specs=None):
+        Unit = self.env["teim.elevator.unit"]
+        for project in self:
+            specs_for_project = specs or project._teim_default_unit_specs()
+            existing = {unit.unit_index: unit for unit in project.unit_ids}
+            created = Unit
+            for spec in specs_for_project:
+                unit = existing.get(spec["unit_index"])
+                vals = {
+                    "unit_ref": spec["unit_ref"],
+                    "site_lift_id": spec.get("site_lift_id") or False,
+                    "location": spec["unit_ref"],
+                    "sale_order_id": project.sale_order_id.id,
+                    "mechanical_advance_percent": project.mechanical_advance_percent,
+                    "electrical_advance_percent": project.electrical_advance_percent,
+                }
+                if unit:
+                    unit.write({
+                        "unit_ref": spec["unit_ref"],
+                        "site_lift_id": spec.get("site_lift_id") or unit.site_lift_id.id,
+                    })
+                    continue
+                vals.update({
+                    "project_id": project.id,
+                    "unit_index": spec["unit_index"],
+                    "state": "installation",
+                    "warranty_period": project.warranty_period or 12,
+                    "maintenance_interval_months": project.maintenance_interval_months or 12,
+                })
+                created |= Unit.create(vals)
+            if not project.current_unit_id and project.unit_ids:
+                first = project.unit_ids.sorted("unit_index")[:1]
+                super(TeimElevatorProject, project.with_context(teim_skip_unit_sync=True)).write({
+                    "current_unit_id": first.id,
+                })
+                project._teim_load_current_unit()
+            elif project.current_unit_id:
+                project._teim_store_current_unit()
+            if created and project.installation_project_ids:
+                project._teim_ensure_unit_installation_tasks(created)
+                project._generate_checklist_items()
+        return self.mapped("unit_ids")
+
+    @api.onchange("current_unit_id")
+    def _onchange_current_unit_id(self):
+        unit = self.current_unit_id
+        if not unit:
+            return
+        for field_name in UNIT_SYNC_FIELDS:
+            self[field_name] = unit[field_name]
+
     @api.onchange("brand")
     def _onchange_brand(self):
         if self.model.brand_id and self.model.brand_id != self.brand:
@@ -537,6 +807,20 @@ class TeimElevatorProject(models.Model):
         for project in self:
             if project.model.brand_id and project.brand and project.model.brand_id != project.brand:
                 raise ValidationError(_("The model does not belong to the selected brand."))
+
+    @api.constrains("mechanical_advance_percent", "electrical_advance_percent")
+    def _check_advance_percents(self):
+        Settings = self.env["teim.settings"]
+        for project in self:
+            if (
+                float_compare(project.mechanical_advance_percent, 0.0, precision_digits=2) <= 0
+                and float_compare(project.electrical_advance_percent, 0.0, precision_digits=2) <= 0
+            ):
+                continue
+            Settings._teim_validate_advance_percents(
+                project.mechanical_advance_percent,
+                project.electrical_advance_percent,
+            )
 
     def init(self):
         super().init()
@@ -554,26 +838,42 @@ class TeimElevatorProject(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        Settings = self.env["teim.settings"]
         for vals in vals_list:
             if vals.get("name", "New") == "New":
                 vals["name"] = self.env["ir.sequence"].next_by_code(
                     "teim.elevator.project"
                 ) or "New"
+            if not vals.get("unit_index"):
+                vals["unit_index"] = 1
+            if not vals.get("unit_ref"):
+                vals["unit_ref"] = "L%s" % vals["unit_index"]
+            company = self.env["res.company"].browse(vals.get("company_id")) or self.env.company
+            mechanical, electrical = Settings._teim_company_advance_percents(company)
+            if "mechanical_advance_percent" not in vals:
+                vals["mechanical_advance_percent"] = mechanical
+            if "electrical_advance_percent" not in vals:
+                vals["electrical_advance_percent"] = electrical
         projects = super().create(vals_list)
         for project in projects:
             if not project.analytic_account_id:
                 project.analytic_account_id = project._create_analytic_account()
+        projects._teim_ensure_units()
         projects._teim_schedule_next_visit()
         projects.filtered(
             lambda project: project.state == "installation"
         )._teim_ensure_installation_project()
+        projects._teim_sync_building_maintenance_agreements()
         return projects
 
     def _create_analytic_account(self):
         self.ensure_one()
         Analytic = self.env["account.analytic.account"]
         vals = {
-            "name": f"{self.name} - {self.partner_id.name}",
+            "name": "%s - %s" % (
+                self.name,
+                self.partner_id.name,
+            ),
             "partner_id": self.partner_id.id,
             "company_id": self.company_id.id,
         }
@@ -585,7 +885,17 @@ class TeimElevatorProject(models.Model):
         return Analytic.create(vals).id
 
     def write(self, vals):
-        if "state" in vals and not self.env.context.get("teim_skip_state_guard"):
+        switching_unit = (
+            "current_unit_id" in vals
+            and not self.env.context.get("teim_skip_unit_sync")
+        )
+        if switching_unit:
+            self._teim_store_current_unit()
+        if (
+            "state" in vals
+            and not switching_unit
+            and not self.env.context.get("teim_skip_state_guard")
+        ):
             new_state = vals["state"]
             for project in self:
                 if project.state == new_state:
@@ -601,7 +911,18 @@ class TeimElevatorProject(models.Model):
                         }
                     )
                 project._teim_validate_stage_gate(new_state)
+        previous_advances = {}
+        if {"mechanical_advance_percent", "electrical_advance_percent"} & set(vals):
+            previous_advances = {
+                project.id: (
+                    project.mechanical_advance_percent,
+                    project.electrical_advance_percent,
+                )
+                for project in self
+            }
         result = super().write(vals)
+        if previous_advances:
+            self._teim_sync_unit_advance_percents(previous_advances)
         if (
             not self.env.context.get("teim_skip_equipment_sync")
             and {"state", "end_of_production_date", "partner_id", "owner_id", "site_name", "location", "model", "serial_no"} & set(vals)
@@ -626,9 +947,23 @@ class TeimElevatorProject(models.Model):
             self.filtered(
                 lambda project: project.state == "installation"
             )._teim_ensure_installation_project()
+        if "lead_id" in vals:
+            self._teim_sync_building_maintenance_agreements()
         if "subcontractor_id" in vals:
             for project in self:
                 project._teim_assign_subcontractor_to_tasks()
+        if "ex_work_date" in vals:
+            cleared = self.filtered(lambda project: not project.ex_work_date and project.preparation_letter_notified)
+            if cleared:
+                super(type(self), cleared).write({"preparation_letter_notified": False})
+            self._cron_notify_preparation_letter()
+        if switching_unit:
+            self._teim_load_current_unit()
+        elif (
+            not self.env.context.get("teim_skip_unit_sync")
+            and set(UNIT_SYNC_FIELDS) & set(vals)
+        ):
+            self._teim_store_current_unit()
         return result
 
     def _teim_require_survey_approved(self):
@@ -638,11 +973,20 @@ class TeimElevatorProject(models.Model):
                 _("Site survey must be PM-approved before proceeding.")
             )
 
-    def _teim_require_commissioning_approved(self):
+    def _teim_require_commissioning_approved(self, unit=None):
         self.ensure_one()
-        if not self.commissioning_certificate_ids.filtered(lambda c: c.state == "approved"):
+        unit = unit or self.current_unit_id
+        approved = self.commissioning_certificate_ids.filtered(
+            lambda c: c.state == "approved"
+            and (
+                not unit
+                or not c.unit_id
+                or c.unit_id == unit
+            )
+        )
+        if not approved:
             raise UserError(
-                _("An approved commissioning certificate is required.")
+                _("An approved commissioning certificate is required for this lift unit.")
             )
 
     def _teim_require_final_paid(self):
@@ -695,6 +1039,8 @@ class TeimElevatorProject(models.Model):
         "commissioning_certificate_ids.test_date",
         "warranty_period",
         "handover_id.handover_date",
+        "handover_id.state",
+        "current_unit_id",
     )
     def _compute_warranty_dates(self):
         for project in self:
@@ -704,6 +1050,11 @@ class TeimElevatorProject(models.Model):
             else:
                 approved = project.commissioning_certificate_ids.filtered(
                     lambda c: c.state == "approved"
+                    and (
+                        not project.current_unit_id
+                        or not c.unit_id
+                        or c.unit_id == project.current_unit_id
+                    )
                 ).sorted("test_date")
                 if approved:
                     start = approved[-1].test_date
@@ -714,6 +1065,18 @@ class TeimElevatorProject(models.Model):
                 )
             else:
                 project.warranty_end_date = False
+
+    @api.depends("warranty_start_date", "end_of_production_date")
+    def _compute_cpsi_five_year(self):
+        for project in self:
+            start = project.warranty_start_date or project.end_of_production_date
+            if start:
+                due = start + relativedelta(years=5)
+                project.cpsi_five_year_date = due
+                project.cpsi_five_year_alert_date = due - relativedelta(days=WARRANTY_ALERT_DAYS)
+            else:
+                project.cpsi_five_year_date = False
+                project.cpsi_five_year_alert_date = False
 
     @api.depends("site_name", "partner_id.name", "name")
     def _compute_maintenance_report_name(self):
@@ -738,14 +1101,37 @@ class TeimElevatorProject(models.Model):
             end = project.warranty_end_date
             project.under_warranty = bool(start and end and start <= today <= end)
 
+    def _teim_related_maintenance_agreements(self):
+        self.ensure_one()
+        return (self.maintenance_agreement_ids | self.maintenance_covering_agreement_ids).sorted(
+            key=lambda item: item.id,
+            reverse=True,
+        )
+
+    def _teim_sync_building_maintenance_agreements(self):
+        leads = self.mapped("lead_id")
+        projects = self | leads.mapped("teim_elevator_project_ids")
+        if not projects:
+            return
+        agreements = self.env["teim.maintenance.agreement"].search([
+            ("state", "in", ("received", "suspended", "active")),
+            "|",
+            ("elevator_project_id", "in", projects.ids),
+            ("unit_project_ids", "in", projects.ids),
+        ])
+        agreements._teim_sync_unit_projects()
+
     @api.depends(
         "maintenance_agreement_ids.state",
         "maintenance_agreement_ids.end_date",
         "maintenance_agreement_ids.fee",
+        "maintenance_covering_agreement_ids.state",
+        "maintenance_covering_agreement_ids.end_date",
+        "maintenance_covering_agreement_ids.fee",
     )
     def _compute_maintenance_agreement_report(self):
         for project in self:
-            agreement = project.maintenance_agreement_ids[:1]
+            agreement = project._teim_related_maintenance_agreements()[:1]
             project.under_contract = bool(agreement)
             project.under_maintenance = agreement.state == "active" if agreement else False
             project.maintenance_agreement_end_date = agreement.end_date if agreement else False
@@ -819,6 +1205,36 @@ class TeimElevatorProject(models.Model):
                 continue
             project._teim_send_month23_alert(expiry)
 
+    @api.model
+    def _cron_cpsi_five_year_alert(self):
+        """Alert when the 5-year CPSI inspection is 30 days away."""
+        today = fields.Date.context_today(self)
+        projects = self.search([
+            ("cpsi_five_year_alert_sent", "=", False),
+            ("cpsi_five_year_alert_date", "!=", False),
+            ("cpsi_five_year_alert_date", "<=", today),
+            ("cpsi_five_year_date", ">=", today),
+        ])
+        for project in projects:
+            project.message_post(
+                body=_(
+                    "The 5-year CPSI inspection for %(project)s is due on %(date)s."
+                ) % {
+                    "project": project.site_name or project.name,
+                    "date": fields.Date.to_string(project.cpsi_five_year_date),
+                },
+                subtype_xmlid="mail.mt_note",
+            )
+            project.activity_schedule(
+                "mail.mail_activity_data_todo",
+                summary=_("CPSI 5-year inspection alert"),
+                note=_(
+                    "Schedule the 5-year CPSI inspection due on %s."
+                ) % fields.Date.to_string(project.cpsi_five_year_date),
+                user_id=project.user_id.id or self.env.user.id,
+            )
+            project.cpsi_five_year_alert_sent = True
+
     def _teim_send_month23_alert(self, expiry):
         self.ensure_one()
         salesperson = self._teim_warranty_salesperson()
@@ -829,7 +1245,7 @@ class TeimElevatorProject(models.Model):
                 "elevator_project_id": self.id,
             })
         if not agreement.sale_order_id:
-            agreement._teim_create_subscription(start=expiry)
+            agreement._teim_create_sale_order(start=expiry)
         order = agreement.sale_order_id
         order_vals = {}
         if lead and not order.opportunity_id:
@@ -841,7 +1257,7 @@ class TeimElevatorProject(models.Model):
         note = _(
             "Warranty on %(project)s expires on %(date)s. "
             "Maintenance agreement %(agreement)s and quotation %(quotation)s are ready. "
-            "Set the monthly fee and send the quotation."
+            "Set the monthly fee per unit and send the quotation."
         ) % {
             "project": self.site_name or self.name,
             "date": fields.Date.to_string(expiry),
@@ -924,11 +1340,14 @@ class TeimElevatorProject(models.Model):
         if tag and tag not in lead.tag_ids:
             lead.tag_ids = [(4, tag.id)]
 
-    @api.depends("maintenance_agreement_ids.state")
+    @api.depends(
+        "maintenance_agreement_ids.state",
+        "maintenance_covering_agreement_ids.state",
+    )
     def _compute_maintenance_agreement_id(self):
         open_states = ("received", "suspended", "active")
         for project in self:
-            agreement = project.maintenance_agreement_ids.filtered(
+            agreement = project._teim_related_maintenance_agreements().filtered(
                 lambda item: item.state in open_states
             )[:1]
             project.maintenance_agreement_id = agreement
@@ -936,7 +1355,7 @@ class TeimElevatorProject(models.Model):
 
     def _teim_subscription_maintenance_blocked(self):
         self.ensure_one()
-        agreements = self.maintenance_agreement_ids.filtered(
+        agreements = self._teim_related_maintenance_agreements().filtered(
             lambda item: item.state in ("received", "suspended", "active")
         )
         if not agreements:
@@ -1027,11 +1446,29 @@ class TeimElevatorProject(models.Model):
             project.actual_profit = revenue - total
             project.gross_margin = project.contract_value - total
 
+    def _teim_sibling_unit_projects(self):
+        self.ensure_one()
+        return self
+
+    def _teim_unit_share(self, amount):
+        self.ensure_one()
+        return amount
+
+    def _teim_job_sale_orders(self):
+        self.ensure_one()
+        orders = self.sale_order_id
+        orders |= self.unit_ids.mapped("sale_order_id")
+        if self.lead_id:
+            orders |= self.lead_id.order_ids.filtered(
+                lambda order: order.state != "cancel"
+                and not order.teim_service_request_id
+                and not order.teim_maintenance_agreement_id
+            )
+        return orders
+
     def _teim_get_invoiced_revenue(self):
         self.ensure_one()
-        if not self.sale_order_id:
-            return 0.0
-        invoices = self.sale_order_id.invoice_ids.filtered(
+        invoices = self._teim_job_sale_orders().mapped("invoice_ids").filtered(
             lambda m: m.state == "posted" and m.move_type == "out_invoice"
         )
         return sum(invoices.mapped("amount_untaxed"))
@@ -1049,6 +1486,8 @@ class TeimElevatorProject(models.Model):
         "sale_order_id.invoice_ids.payment_state",
         "sale_order_id.invoice_ids.state",
         "sale_order_id.invoice_ids.teim_advance_milestone",
+        "unit_ids.sale_order_id.invoice_ids.state",
+        "lead_id.order_ids.invoice_ids.state",
     )
     def _compute_advance_paid(self):
         for project in self:
@@ -1122,7 +1561,7 @@ class TeimElevatorProject(models.Model):
             if invoice.move_type == "out_refund":
                 amount = -amount
             paid += amount
-        return paid
+        return self._teim_unit_share(paid)
 
     def _teim_contract_base(self):
         self.ensure_one()
@@ -1166,8 +1605,165 @@ class TeimElevatorProject(models.Model):
         if group == "mechanical":
             return self._teim_advance_is_paid()
         if group == "electrical":
-            return self._teim_second_advance_is_paid()
+            return self._teim_second_advance_is_paid() and (
+                not self._teim_mechanical_work_done() or self._teim_mechanical_revision_passed()
+            ) and not self._teim_quality_check_failed("mechanical") and not self._teim_rework_pending("mechanical")
         return True
+
+    def _teim_group_work_tasks(self, group):
+        self.ensure_one()
+        xmlids = MECHANICAL_WORK_TEMPLATE_XMLIDS if group == "mechanical" else ELECTRICAL_WORK_TEMPLATE_XMLIDS
+        templates = self.env["teim.installation.task.template"]
+        for xmlid in xmlids:
+            template = self.env.ref(xmlid, raise_if_not_found=False)
+            if template:
+                templates |= template
+        return self.installation_project_ids.task_ids.filtered(
+            lambda task: task.teim_installation_template_id in templates
+        )
+
+    def _teim_group_quality_task(self, group):
+        self.ensure_one()
+        xmlid = FIRST_COMMISSIONING_XMLID if group == "mechanical" else SECOND_COMMISSIONING_XMLID
+        template = self.env.ref(xmlid, raise_if_not_found=False)
+        if not template:
+            return self.env["project.task"]
+        return self.installation_project_ids.task_ids.filtered(
+            lambda task: task.teim_installation_template_id == template
+        )[:1]
+
+    def _teim_mechanical_work_done(self):
+        self.ensure_one()
+        work = self._teim_group_work_tasks("mechanical")
+        return bool(work) and all(task._teim_task_is_done() for task in work)
+
+    def _teim_electrical_work_done(self):
+        self.ensure_one()
+        work = self._teim_group_work_tasks("electrical")
+        return bool(work) and all(task._teim_task_is_done() for task in work)
+
+    def _teim_mechanical_revision_passed(self):
+        self.ensure_one()
+        qc = self._teim_group_quality_task("mechanical")
+        return bool(qc and qc.teim_preparation_result in ("pass", "pass_minor"))
+
+    def _teim_testing_commissioning_passed(self):
+        self.ensure_one()
+        qc = self._teim_group_quality_task("electrical")
+        return bool(qc and qc.teim_preparation_result in ("pass", "pass_minor"))
+
+    def _teim_quality_check_failed(self, group):
+        self.ensure_one()
+        qc = self._teim_group_quality_task(group)
+        return bool(qc and qc.teim_preparation_result == "fail")
+
+    def _teim_rework_pending(self, group):
+        self.ensure_one()
+        return bool(self._teim_group_work_tasks(group).filtered("teim_rework_required"))
+
+    def _teim_arm_quality_check(self, qc, project, group, title, ready_note):
+        self.ensure_one()
+        stage = self._teim_installation_stage(project, "In Progress")
+        qc.with_context(
+            teim_allow_payment_lock=True,
+            teim_skip_qc_gate=True,
+        ).write({
+            "name": title,
+            "stage_id": stage.id,
+            "state": "01_in_progress",
+            "teim_qc_ready": True,
+            "teim_preparation_result": False,
+            "teim_progress": 0.0,
+            "teim_actual_date_end": False,
+            "teim_test_type": "mechanical" if group == "mechanical" else "electrical",
+        })
+        qc.activity_schedule(
+            "mail.mail_activity_data_todo",
+            summary=title,
+            note=ready_note,
+            user_id=self.user_id.id or self.env.uid,
+        )
+        project.message_post(
+            body=_("%s is ready on the work order. Record Pass or Fail.", title),
+            subtype_xmlid="mail.mt_note",
+        )
+        self._teim_insert_commissioning_check(qc, group)
+
+    def _teim_restart_quality_check(self, qc, group, title, ready_note):
+        self.ensure_one()
+        if self._teim_rework_pending(group):
+            return
+        project = qc.project_id
+        self._teim_arm_quality_check(
+            qc,
+            project,
+            group,
+            title,
+            _("Rework is done. Record Pass or Fail again."),
+        )
+        qc.message_post(
+            body=_("%s restarted after rework.", title),
+            subtype_xmlid="mail.mt_note",
+        )
+
+    def _teim_lock_failed_quality(self):
+        for elevator in self:
+            blocked_groups = []
+            if elevator._teim_quality_check_failed("mechanical") or elevator._teim_rework_pending("mechanical"):
+                blocked_groups.extend(["electrical", "inspection"])
+            if elevator._teim_quality_check_failed("electrical") or elevator._teim_rework_pending("electrical"):
+                blocked_groups.append("inspection")
+            handover_template = self.env.ref(HANDOVER_TEMPLATE_XMLID, raise_if_not_found=False)
+            for project in elevator.installation_project_ids.filtered(
+                lambda item: item.teim_installation_group in blocked_groups
+                or (
+                    elevator._teim_quality_check_failed("electrical")
+                    and item.teim_installation_group == "mechanical"
+                )
+            ):
+                stage = elevator._teim_installation_stage(project, "Blocked")
+                tasks = project.task_ids.filtered(
+                    lambda task: task.state != "1_done"
+                    and not task.teim_rework_required
+                    and (
+                        project.teim_installation_group != "mechanical"
+                        or (handover_template and task.teim_installation_template_id == handover_template)
+                    )
+                )
+                if tasks:
+                    tasks.with_context(
+                        teim_allow_payment_lock=True,
+                        teim_skip_qc_gate=True,
+                    ).write({"stage_id": stage.id})
+
+    def _teim_unlock_quality_blocked_tasks(self):
+        for elevator in self:
+            elevator._teim_lock_unpaid_phases()
+            for project in elevator.installation_project_ids:
+                if not elevator._teim_phase_is_open(project.teim_installation_group):
+                    continue
+                if project.teim_installation_group == "electrical" and not elevator._teim_mechanical_revision_passed():
+                    continue
+                stage = elevator._teim_installation_stage(project, "In Progress")
+                tasks = project.task_ids.filtered(
+                    lambda task: task.state != "1_done" and task.stage_id.name == "Blocked"
+                )
+                startable = tasks.filtered(
+                    lambda task: (
+                        not (task.teim_is_mechanical_test or task.teim_is_electrical_test)
+                        or task.teim_qc_ready
+                    )
+                    and not task._teim_quality_block_message()
+                    and not task._teim_payment_block_message()
+                )
+                if startable:
+                    startable.with_context(
+                        teim_allow_payment_lock=True,
+                        teim_skip_qc_gate=True,
+                    ).write({
+                        "stage_id": stage.id,
+                        "state": "01_in_progress",
+                    })
 
     def _teim_lock_unpaid_phases(self):
         handover_template = self.env.ref(HANDOVER_TEMPLATE_XMLID, raise_if_not_found=False)
@@ -1198,6 +1794,7 @@ class TeimElevatorProject(models.Model):
                     tasks.with_context(teim_allow_payment_lock=True).write({
                         "stage_id": stage.id,
                     })
+            elevator._teim_lock_failed_quality()
 
     def _teim_advance_is_paid(self):
         self.ensure_one()
@@ -1211,28 +1808,72 @@ class TeimElevatorProject(models.Model):
         self.ensure_one()
         return self._teim_invoice_is_paid(self._teim_milestone_invoices(3))
 
-    def _teim_advance_percent(self, milestone):
+    def _teim_sync_unit_advance_percents(self, previous_advances):
+        for project in self:
+            old_mechanical, old_electrical = previous_advances.get(project.id, (0.0, 0.0))
+            for unit in project.unit_ids:
+                unit_vals = {}
+                if (
+                    float_compare(unit.mechanical_advance_percent, old_mechanical, precision_digits=2) == 0
+                    or float_compare(unit.mechanical_advance_percent, 0.0, precision_digits=2) <= 0
+                ):
+                    unit_vals["mechanical_advance_percent"] = project.mechanical_advance_percent
+                if (
+                    float_compare(unit.electrical_advance_percent, old_electrical, precision_digits=2) == 0
+                    or float_compare(unit.electrical_advance_percent, 0.0, precision_digits=2) <= 0
+                ):
+                    unit_vals["electrical_advance_percent"] = project.electrical_advance_percent
+                if unit_vals:
+                    unit.write(unit_vals)
+
+    def _teim_resolved_advance_percents(self):
         self.ensure_one()
-        if milestone not in (1, 2):
-            raise UserError(_("Only the mechanical and electrical advances use a percentage."))
-        settings = self.env["teim.settings"].sudo().search([
-            ("company_id", "=", self.company_id.id),
-        ], limit=1)
-        mechanical = settings.mechanical_advance_percent
-        electrical = settings.electrical_advance_percent
+        mechanical = self.mechanical_advance_percent
+        electrical = self.electrical_advance_percent
         if (
-            not settings
-            or float_compare(mechanical, 0.0, precision_digits=2) <= 0
+            float_compare(mechanical, 0.0, precision_digits=2) <= 0
+            or float_compare(electrical, 0.0, precision_digits=2) <= 0
+        ):
+            company_mechanical, company_electrical = self.env["teim.settings"]._teim_company_advance_percents(
+                self.company_id
+            )
+            if float_compare(mechanical, 0.0, precision_digits=2) <= 0:
+                mechanical = company_mechanical
+            if float_compare(electrical, 0.0, precision_digits=2) <= 0:
+                electrical = company_electrical
+        if (
+            float_compare(mechanical, 0.0, precision_digits=2) <= 0
             or float_compare(electrical, 0.0, precision_digits=2) <= 0
         ):
             raise UserError(_(
-                "Set the mechanical and electrical advance percentages in TEIM Configuration."
+                "Set the mechanical and electrical advance percentages on this project, its units, or in TEIM Configuration."
             ))
         if float_compare(mechanical + electrical, 100.0, precision_digits=2) > 0:
             raise UserError(_(
                 "The mechanical and electrical advances cannot add up to more than 100%."
             ))
+        return mechanical, electrical
+
+    def _teim_advance_percent(self, milestone):
+        self.ensure_one()
+        if milestone not in (1, 2):
+            raise UserError(_("Only the mechanical and electrical advances use a percentage."))
+        mechanical, electrical = self._teim_resolved_advance_percents()
         return mechanical if milestone == 1 else electrical
+
+    def _teim_advance_invoice_percent(self, milestone):
+        self.ensure_one()
+        units = self.unit_ids
+        order = self.sale_order_id
+        if not units or not order:
+            return self._teim_advance_percent(milestone)
+        total_amount = 0.0
+        for unit in units:
+            total_amount += unit._teim_advance_base() * unit._teim_advance_percent(milestone) / 100.0
+        so_amount = order.amount_untaxed or 0.0
+        if float_compare(so_amount, 0.0, precision_digits=2) <= 0:
+            return self._teim_advance_percent(milestone)
+        return total_amount / so_amount * 100.0
 
     def _teim_create_down_payment(self, milestone):
         self.ensure_one()
@@ -1240,7 +1881,7 @@ class TeimElevatorProject(models.Model):
             raise UserError(_("Link a sales order before creating the advance payment."))
         if self.sale_order_id.state not in ("sale", "done"):
             raise UserError(_("Confirm the sales order before creating the advance payment."))
-        percent = self._teim_advance_percent(milestone)
+        percent = self._teim_advance_invoice_percent(milestone)
         wizard = self.env["sale.advance.payment.inv"].with_context(
             active_model="sale.order",
             active_ids=self.sale_order_id.ids,
@@ -1274,8 +1915,27 @@ class TeimElevatorProject(models.Model):
             })
         return action
 
+    def _teim_open_invoices(self, invoices, title):
+        action = {
+            "type": "ir.actions.act_window",
+            "name": title,
+            "res_model": "account.move",
+            "target": "current",
+        }
+        if len(invoices) == 1:
+            action.update({"view_mode": "form", "res_id": invoices.id})
+        else:
+            action.update({
+                "view_mode": "list,form",
+                "domain": [("id", "in", invoices.ids)],
+            })
+        return action
+
     def action_advance_payment(self):
         self.ensure_one()
+        existing = self._teim_milestone_invoices(1)
+        if existing and not self._teim_advance_is_paid():
+            return self._teim_open_invoices(existing, _("Advance Payment"))
         if self._teim_advance_is_paid():
             raise UserError(_("The first advance payment is already paid."))
         return self._teim_create_down_payment(1)
@@ -1284,6 +1944,9 @@ class TeimElevatorProject(models.Model):
         self.ensure_one()
         if not self._teim_advance_is_paid():
             raise UserError(_("Pay the first advance invoice before the electrical milestone."))
+        existing = self._teim_milestone_invoices(2)
+        if existing and not self._teim_second_advance_is_paid():
+            return self._teim_open_invoices(existing, _("Advance Payment"))
         if self._teim_second_advance_is_paid():
             raise UserError(_("The second advance payment is already paid."))
         first = self._teim_customer_invoices().filtered(lambda move: move.teim_advance_milestone == 1)[:1]
@@ -1407,6 +2070,7 @@ class TeimElevatorProject(models.Model):
                 **self._teim_equipment_identity_vals(),
                 "company_id": self.company_id.id,
                 "teim_elevator_project_id": self.id,
+                "teim_unit_id": self.current_unit_id.id,
                 "effective_date": start or fields.Date.context_today(self),
                 "warranty_start_date": start or False,
             })
@@ -1452,16 +2116,21 @@ class TeimElevatorProject(models.Model):
             return serial
         if equipment and equipment.serial_no:
             return equipment.serial_no
+        if self.current_unit_id:
+            return "TEIM-%s-%s" % (self.id, self.current_unit_id.unit_index or 1)
         return "TEIM-%s" % self.id
 
     def _teim_equipment_identity_vals(self, equipment=None):
         self.ensure_one()
         customer = self.owner_id or self.partner_id
+        equipment_name = self.site_name or self.name
+        if self.unit_ref:
+            equipment_name = "%s / %s" % (equipment_name, self.unit_ref)
         return {
-            "name": self.site_name or self.name,
+            "name": equipment_name,
             "model": self.model.name or False,
             "serial_no": self._teim_equipment_serial(equipment),
-            "teim_location": self.location or False,
+            "teim_location": self.location or self.unit_ref or False,
             "teim_customer_id": customer.id,
         }
 
@@ -1537,12 +2206,18 @@ class TeimElevatorProject(models.Model):
         self.invalidate_recordset(["invoiced_revenue", "actual_profit", "gross_margin"])
 
     @api.depends(
+        "current_unit_id",
         "installation_project_ids.task_ids.stage_id",
         "installation_project_ids.task_ids.teim_progress",
+        "installation_project_ids.task_ids.teim_unit_id",
     )
     def _compute_installation_progress(self):
         for project in self:
             tasks = project.installation_project_ids.task_ids
+            if project.current_unit_id:
+                tasks = tasks.filtered(
+                    lambda task: not task.teim_unit_id or task.teim_unit_id == project.current_unit_id
+                )
             if tasks:
                 project.installation_progress = sum(tasks.mapped("teim_progress")) / len(tasks)
             else:
@@ -1561,12 +2236,22 @@ class TeimElevatorProject(models.Model):
                 and project.state in install_states
             )
 
-    @api.depends("purchase_order_ids.teim_lead_id", "purchase_order_ids.state")
+    def _teim_purchase_orders(self):
+        self.ensure_one()
+        orders = self.purchase_order_ids
+        if self.lead_id:
+            orders |= self.lead_id.teim_purchase_order_ids
+        return orders.filtered(lambda order: order.state != "cancel")
+
+    @api.depends(
+        "purchase_order_ids.teim_lead_id",
+        "purchase_order_ids.state",
+        "lead_id.teim_purchase_order_ids",
+        "lead_id.teim_purchase_order_ids.state",
+    )
     def _compute_purchase_order_id(self):
         for project in self:
-            orders = project.purchase_order_ids.filtered(
-                lambda order: order.teim_lead_id and order.state != "cancel"
-            )
+            orders = project._teim_purchase_orders().filtered(lambda order: order.teim_lead_id)
             project.purchase_order_id = orders.sorted("id")[-1:]
 
     def _teim_related_invoices(self):
@@ -1574,15 +2259,15 @@ class TeimElevatorProject(models.Model):
         invoices = self.invoice_ids.filtered(
             lambda move: move.move_type in ("out_invoice", "out_refund")
         )
-        if self.sale_order_id:
-            invoices |= self.sale_order_id.invoice_ids.filtered(
-                lambda move: move.move_type in ("out_invoice", "out_refund")
-            )
+        invoices |= self._teim_job_sale_orders().mapped("invoice_ids").filtered(
+            lambda move: move.move_type in ("out_invoice", "out_refund")
+        )
         invoices |= self.service_request_ids.invoice_id
         return invoices
 
     @api.depends(
         "purchase_order_ids",
+        "lead_id.teim_purchase_order_ids",
         "invoice_ids",
         "sale_order_id.invoice_ids",
         "installation_project_ids.task_ids",
@@ -1592,7 +2277,7 @@ class TeimElevatorProject(models.Model):
     )
     def _compute_counts(self):
         for project in self:
-            project.purchase_order_count = len(project.purchase_order_ids)
+            project.purchase_order_count = len(project._teim_purchase_orders())
             project.invoice_count = len(project._teim_related_invoices())
             project.task_count = len(project.installation_project_ids.task_ids)
             project.service_request_count = len(project.service_request_ids)
@@ -1630,16 +2315,46 @@ class TeimElevatorProject(models.Model):
             "name": _("Purchase Orders"),
             "res_model": "purchase.order",
             "view_mode": "list,form",
-            "domain": [("teim_elevator_project_id", "=", self.id)],
+            "domain": [("id", "in", self._teim_purchase_orders().ids)],
         }
 
     def _teim_schedule_preparation_letter(self, project):
+        """The preparation letter notice waits until one week after the ex-work date."""
         self.ensure_one()
-        project.activity_schedule(
-            "mail.mail_activity_data_todo",
-            summary=_("Send Preparation Works Letter"),
-            user_id=self.user_id.id or self.env.uid,
-        )
+        return
+
+    @api.model
+    def _cron_notify_preparation_letter(self):
+        today = fields.Date.context_today(self)
+        projects = self.search([
+            ("ex_work_date", "!=", False),
+            ("preparation_letter_notified", "=", False),
+            ("state", "=", "installation"),
+        ])
+        for project in projects:
+            if project.ex_work_date + relativedelta(days=7) > today:
+                continue
+            project._teim_notify_preparation_letter()
+
+    def _teim_notify_preparation_letter(self):
+        for project in self:
+            user = project.user_id or self.env.user
+            target = project.project_id or project
+            target.activity_schedule(
+                "mail.mail_activity_data_todo",
+                summary=_("Send Preparation Works Letter"),
+                note=_(
+                    "The ex-work date %(date)s was one week ago. Send the preparation works letter."
+                ) % {"date": project.ex_work_date},
+                user_id=user.id,
+                date_deadline=fields.Date.context_today(project),
+            )
+            project.preparation_letter_notified = True
+            project.message_post(
+                body=_(
+                    "Preparation works letter reminder: the ex-work date %s was one week ago."
+                ) % project.ex_work_date
+            )
 
     def _teim_ensure_preparation_letter_task(self):
         self.ensure_one()
@@ -1718,6 +2433,7 @@ class TeimElevatorProject(models.Model):
         if not self.project_id:
             raise UserError(_("Create the installation project first."))
         self._teim_ensure_missing_installation_projects()
+        self._teim_ensure_missing_installation_tasks()
         self._teim_ensure_preparation_letter_task()
         self._teim_assign_subcontractor_to_tasks()
         self._teim_add_preparation_work_document()
@@ -1761,7 +2477,11 @@ class TeimElevatorProject(models.Model):
             "name": _("Maintenance Agreements"),
             "res_model": "teim.maintenance.agreement",
             "view_mode": "list,form",
-            "domain": [("elevator_project_id", "=", self.id)],
+            "domain": [
+                "|",
+                ("elevator_project_id", "=", self.id),
+                ("unit_project_ids", "in", self.id),
+            ],
             "context": {"default_elevator_project_id": self.id},
         }
 
@@ -1775,6 +2495,26 @@ class TeimElevatorProject(models.Model):
             "domain": [("elevator_project_id", "=", self.id)],
         }
 
+    def action_open_unit_handover(self):
+        self.ensure_one()
+        unit = self.current_unit_id or self.unit_ids[:1]
+        if not unit:
+            raise UserError(_("Add a lift unit before creating a handover."))
+        handover = unit.handover_id
+        if not handover:
+            handover = self.env["teim.handover"].create({
+                "elevator_project_id": self.id,
+                "unit_id": unit.id,
+            })
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Handover"),
+            "res_model": "teim.handover",
+            "res_id": handover.id,
+            "view_mode": "form",
+            "target": "current",
+        }
+
     def _teim_ensure_installation_project(self):
         for project in self:
             if project.state != "installation" or project.project_id:
@@ -1783,8 +2523,9 @@ class TeimElevatorProject(models.Model):
 
     def _teim_add_installation_project(self, key, label, sequence):
         self.ensure_one()
+        unit = self.unit_ref or "L1"
         project = self.env["project.project"].create({
-            "name": f"{self.name} - {label}",
+            "name": "%s / %s - %s" % (self.name, unit, label),
             "sequence": sequence,
             "partner_id": (self.subcontractor_id or self.partner_id).id,
             "user_id": self.user_id.id,
@@ -1826,11 +2567,86 @@ class TeimElevatorProject(models.Model):
             projects[key] = self._teim_add_installation_project(key, label, sequence)
         self.project_id = projects["site"]
         Task = self.env["project.task"]
-        for tmpl in templates:
-            group = self._teim_template_project_group(tmpl)
-            Task.create(self._teim_prepare_installation_task_vals(tmpl, projects[group]))
+        units = self.unit_ids or self.env["teim.elevator.unit"]
+        if not units:
+            self._teim_ensure_units()
+            units = self.unit_ids
+        for unit in units:
+            for tmpl in templates:
+                group = self._teim_template_project_group(tmpl)
+                Task.create(self._teim_prepare_installation_task_vals(tmpl, projects[group], unit))
         self._generate_checklist_items()
         self._teim_schedule_preparation_letter(projects["site"])
+
+    def _teim_installation_project_units(self, installation):
+        """Units that belong on this installation project, including merged unit projects."""
+        self.ensure_one()
+        name = installation.name or ""
+        named = self.unit_ids.filtered(lambda unit: unit.unit_ref and unit.unit_ref in name)
+        if named:
+            return named
+        tasked = installation.task_ids.mapped("teim_unit_id")
+        if tasked:
+            return tasked
+        same_group = self.installation_project_ids.filtered(
+            lambda project: project.teim_installation_group == installation.teim_installation_group
+        )
+        if len(same_group) <= 1:
+            return self.unit_ids
+        return self.current_unit_id or self.unit_ids[:1]
+
+    def _teim_ensure_missing_installation_tasks(self):
+        """Add installation tasks for templates that existing projects do not have yet."""
+        Task = self.env["project.task"]
+        templates = self.env["teim.installation.task.template"].search([], order="sequence")
+        for elevator in self:
+            for installation in elevator.installation_project_ids:
+                group = installation.teim_installation_group
+                if not group:
+                    continue
+                group_templates = templates.filtered(
+                    lambda template, group=group, elevator=elevator: (
+                        elevator._teim_template_project_group(template) == group
+                    )
+                )
+                units = elevator._teim_installation_project_units(installation) or [False]
+                for unit in units:
+                    for template in group_templates:
+                        existing = installation.task_ids.filtered(
+                            lambda task, template=template, unit=unit: (
+                                task.teim_installation_template_id == template
+                                and (not unit or not task.teim_unit_id or task.teim_unit_id == unit)
+                            )
+                        )
+                        if existing:
+                            continue
+                        Task.create(
+                            elevator._teim_prepare_installation_task_vals(
+                                template, installation, unit or None
+                            )
+                        )
+
+    def _teim_ensure_unit_installation_tasks(self, units):
+        self.ensure_one()
+        if not self.installation_project_ids:
+            return
+        templates = self.env["teim.installation.task.template"].search([], order="sequence")
+        projects = {
+            project.teim_installation_group: project
+            for project in self.installation_project_ids
+        }
+        Task = self.env["project.task"]
+        for unit in units:
+            existing = self.installation_project_ids.task_ids.filtered(
+                lambda task: task.teim_unit_id == unit
+            )
+            if existing:
+                continue
+            for tmpl in templates:
+                group = self._teim_template_project_group(tmpl)
+                installation = projects.get(group)
+                if installation:
+                    Task.create(self._teim_prepare_installation_task_vals(tmpl, installation, unit))
 
     def _teim_template_project_group(self, template):
         self.ensure_one()
@@ -1873,8 +2689,9 @@ class TeimElevatorProject(models.Model):
             ("project_ids", "in", project.id),
         ], limit=1)
 
-    def _teim_prepare_installation_task_vals(self, template, project):
+    def _teim_prepare_installation_task_vals(self, template, project, unit=None):
         self.ensure_one()
+        unit = unit or self.current_unit_id
         assignees = self._teim_task_assignees()
         testing = self.env.ref(FIRST_COMMISSIONING_XMLID, raise_if_not_found=False)
         commissioning = self.env.ref(SECOND_COMMISSIONING_XMLID, raise_if_not_found=False)
@@ -1882,11 +2699,17 @@ class TeimElevatorProject(models.Model):
         handover = self.env.ref(HANDOVER_TEMPLATE_XMLID, raise_if_not_found=False)
         handover_locked = bool(handover and template == handover and not self._teim_final_is_paid())
         if template == testing:
-            task_name = _("1st Testing & Commissioning")
+            task_name = _("Mechanical Revision")
         elif template == commissioning:
-            task_name = _("2nd Testing & Commissioning")
+            task_name = _("Testing & Commissioning")
         else:
             task_name = template.name
+        unit_ref = unit.unit_ref if unit else self.unit_ref
+        if unit_ref:
+            task_name = _("%(task)s — %(unit)s") % {
+                "task": task_name,
+                "unit": unit_ref,
+            }
         if (
             is_quality_point
             or handover_locked
@@ -1905,6 +2728,7 @@ class TeimElevatorProject(models.Model):
             "partner_id": (self.subcontractor_id or self.partner_id).id,
             "stage_id": stage.id,
             "teim_elevator_project_id": self.id,
+            "teim_unit_id": unit.id if unit else False,
             "teim_installation_template_id": template.id,
             "teim_qc_ready": False,
         }
@@ -1917,14 +2741,14 @@ class TeimElevatorProject(models.Model):
             "mechanical",
             MECHANICAL_WORK_TEMPLATE_XMLIDS,
             FIRST_COMMISSIONING_XMLID,
-            _("1st Testing & Commissioning"),
+            _("Mechanical Revision"),
             _("Mechanical Installation is done. Record Pass or Fail."),
         )
         self._teim_trigger_commissioning(
             "electrical",
             ELECTRICAL_WORK_TEMPLATE_XMLIDS,
             SECOND_COMMISSIONING_XMLID,
-            _("2nd Testing & Commissioning"),
+            _("Testing & Commissioning"),
             _("Electrical Installation is done. Record Pass or Fail."),
         )
 
@@ -1945,54 +2769,58 @@ class TeimElevatorProject(models.Model):
             )[:1]
             if not project:
                 continue
-            work = project.task_ids.filtered(
-                lambda task: task.teim_installation_template_id in work_templates
-            )
-            if not work or any(not task._teim_task_is_done() for task in work):
-                continue
-            qc = project.task_ids.filtered(
-                lambda task: task.teim_installation_template_id == quality_template
-            )[:1]
-            if qc.teim_qc_ready or (qc and qc._teim_task_is_done() and qc.teim_preparation_result):
-                if qc:
-                    elevator._teim_insert_commissioning_check(qc, group)
-                continue
-            if not qc:
-                qc = self.env["project.task"].with_context(teim_skip_qc_gate=True).create(
-                    elevator._teim_prepare_installation_task_vals(quality_template, project)
+            units = elevator.unit_ids or [False]
+            for unit in units:
+                work = project.task_ids.filtered(
+                    lambda task: task.teim_installation_template_id in work_templates
+                    and (not unit or not task.teim_unit_id or task.teim_unit_id == unit)
                 )
-            stage = elevator._teim_installation_stage(project, "In Progress")
-            qc.with_context(
-                teim_allow_payment_lock=True,
-                teim_skip_qc_gate=True,
-            ).write({
-                "name": title,
-                "stage_id": stage.id,
-                "state": "01_in_progress",
-                "teim_qc_ready": True,
-                "teim_test_type": "mechanical" if group == "mechanical" else "electrical",
-            })
-            qc.activity_schedule(
-                "mail.mail_activity_data_todo",
-                summary=title,
-                note=ready_note,
-                user_id=elevator.user_id.id or self.env.uid,
-            )
-            project.message_post(
-                body=_("%s is ready on the work order. Record Pass or Fail.", title),
-                subtype_xmlid="mail.mt_note",
-            )
-            elevator._teim_insert_commissioning_check(qc, group)
+                if not work or any(not task._teim_task_is_done() for task in work):
+                    continue
+                qc = project.task_ids.filtered(
+                    lambda task: task.teim_installation_template_id == quality_template
+                    and (not unit or not task.teim_unit_id or task.teim_unit_id == unit)
+                )[:1]
+                if qc and qc.teim_preparation_result == "fail":
+                    elevator._teim_restart_quality_check(qc, group, title, ready_note)
+                    continue
+                if qc and (qc.teim_qc_ready or (qc._teim_task_is_done() and qc.teim_preparation_result)):
+                    elevator._teim_insert_commissioning_check(qc, group)
+                    continue
+                if not qc:
+                    qc = self.env["project.task"].with_context(teim_skip_qc_gate=True).create(
+                        elevator._teim_prepare_installation_task_vals(quality_template, project, unit)
+                    )
+                elevator._teim_arm_quality_check(qc, project, group, title, ready_note)
 
     def _teim_insert_commissioning_check(self, task, group):
         self.ensure_one()
         round_key = "first" if group == "mechanical" else "second"
         existing = self.commissioning_certificate_ids.filtered(
-            lambda cert: cert.task_id == task or cert.round == round_key
+            lambda cert: cert.task_id == task or (
+                cert.round == round_key
+                and (not task.teim_unit_id or not cert.unit_id or cert.unit_id == task.teim_unit_id)
+            )
         )[:1]
         if existing:
             if not existing.task_id:
                 existing.task_id = task.id
+            if task.teim_preparation_result in ("pass", "pass_minor"):
+                existing.write({
+                    "state": "passed",
+                    "test_results_summary": task.teim_preparation_result,
+                })
+            elif task.teim_preparation_result == "fail":
+                existing.write({
+                    "state": "failed",
+                    "test_results_summary": "fail",
+                })
+            elif existing.state in ("failed", "re_test") and task.teim_qc_ready:
+                existing.write({
+                    "state": "re_test",
+                    "test_results_summary": False,
+                    "iteration": (existing.iteration or 1) + (0 if existing.state == "re_test" else 1),
+                })
             return existing
         state = "testing"
         summary = False
@@ -2009,6 +2837,8 @@ class TeimElevatorProject(models.Model):
             "state": state,
             "test_results_summary": summary,
             "test_date": fields.Date.context_today(self),
+            "lift_unit": task.teim_unit_id.unit_ref or self.unit_ref,
+            "unit_id": task.teim_unit_id.id,
         })
 
     def _teim_assign_subcontractor_to_tasks(self):
@@ -2073,26 +2903,33 @@ class TeimElevatorProject(models.Model):
 
     def _generate_checklist_items(self):
         self.ensure_one()
-        if self.checklist_item_ids:
-            return
         templates = self.env["teim.checklist.template.item"].search([], order="sequence")
         Item = self.env["teim.checklist.item"]
-        for tmpl in templates:
-            task = self.env["project.task"]
-            if tmpl.installation_template_id and self.installation_project_ids:
-                task = self.installation_project_ids.task_ids.filtered(
-                    lambda t: t.teim_installation_template_id == tmpl.installation_template_id
-                )[:1]
-            Item.create({
-                "elevator_project_id": self.id,
-                "template_item_id": tmpl.id,
-                "name": tmpl.name,
-                "category": tmpl.category,
-                "sequence": tmpl.sequence,
-                "task_id": task.id if task else False,
-                "test_stage": tmpl.test_stage,
-                "area": tmpl.area,
-                "pass_value": tmpl.pass_value,
-                "is_critical": tmpl.is_critical,
-                "schindler_reference": tmpl.schindler_reference,
-            })
+        units = self.unit_ids or [False]
+        for unit in units:
+            existing = self.checklist_item_ids.filtered(
+                lambda item: not unit or not item.unit_id or item.unit_id == unit
+            )
+            if existing:
+                continue
+            for tmpl in templates:
+                task = self.env["project.task"]
+                if tmpl.installation_template_id and self.installation_project_ids:
+                    task = self.installation_project_ids.task_ids.filtered(
+                        lambda t: t.teim_installation_template_id == tmpl.installation_template_id
+                        and (not unit or not t.teim_unit_id or t.teim_unit_id == unit)
+                    )[:1]
+                Item.create({
+                    "elevator_project_id": self.id,
+                    "unit_id": unit.id if unit else False,
+                    "template_item_id": tmpl.id,
+                    "name": tmpl.name,
+                    "category": tmpl.category,
+                    "sequence": tmpl.sequence,
+                    "task_id": task.id if task else False,
+                    "test_stage": tmpl.test_stage,
+                    "area": tmpl.area,
+                    "pass_value": tmpl.pass_value,
+                    "is_critical": tmpl.is_critical,
+                    "schindler_reference": tmpl.schindler_reference,
+                })

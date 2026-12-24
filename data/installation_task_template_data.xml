@@ -47,16 +47,28 @@
             <field name="sequence">100</field>
         </record>
         <record id="teim_install_task_testing" model="teim.installation.task.template">
-            <field name="name">Testing</field>
+            <field name="name">Mechanical Revision</field>
             <field name="sequence">110</field>
         </record>
         <record id="teim_install_task_commissioning" model="teim.installation.task.template">
-            <field name="name">Commissioning</field>
+            <field name="name">Testing &amp; Commissioning</field>
             <field name="sequence">120</field>
         </record>
         <record id="teim_install_task_handover" model="teim.installation.task.template">
             <field name="name">Handover</field>
             <field name="sequence">130</field>
+        </record>
+        <record id="teim_install_task_customer_training" model="teim.installation.task.template">
+            <field name="name">Customer Training</field>
+            <field name="sequence">140</field>
+        </record>
+        <record id="teim_install_task_audit_report" model="teim.installation.task.template">
+            <field name="name">Audit Report</field>
+            <field name="sequence">150</field>
+        </record>
+        <record id="teim_install_task_open_item_list" model="teim.installation.task.template">
+            <field name="name">Open Item List</field>
+            <field name="sequence">160</field>
         </record>
 
     </data>

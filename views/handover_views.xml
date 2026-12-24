@@ -8,6 +8,7 @@
             <list>
                 <field name="name"/>
                 <field name="elevator_project_id"/>
+                <field name="unit_id"/>
                 <field name="partner_id"/>
                 <field name="handover_date"/>
                 <field name="state" widget="badge"/>
@@ -32,21 +33,17 @@
                         <group>
                             <field name="name" readonly="1"/>
                             <field name="elevator_project_id"/>
+                            <field name="unit_id" readonly="state != 'draft'"/>
                             <field name="partner_id"/>
                             <field name="handover_date"/>
                         </group>
                     </group>
                     <group string="Documents">
-                        <field name="handover_certificate"/>
-                        <field name="as_built_docs"/>
-                        <field name="manuals"/>
-                        <field name="warranty_certificate"/>
-                        <field name="maintenance_instructions"/>
-                        <field name="spare_parts_list"/>
-                        <field name="training_record"/>
+                        <field name="handover_certificate" filename="handover_certificate_filename"/>
+                        <field name="handover_certificate_filename" invisible="1"/>
                     </group>
-                    <group string="Acceptance">
-                        <field name="customer_acceptance_signature" widget="signature"/>
+                    <group string="Project Closure">
+                        <field name="customer_acceptance_signature" widget="signature" string="Project Closure Signature"/>
                         <field name="notes"/>
                     </group>
                 </sheet>

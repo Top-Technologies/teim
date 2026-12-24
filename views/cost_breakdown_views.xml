@@ -1,0 +1,546 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="crm_lead_view_form_cost_breakdown" model="ir.ui.view">
+        <field name="name">crm.lead.form.cost.breakdown</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="teim.crm_lead_view_form_elevator"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='technical_assessment']" position="after">
+                <page string="Elevator Cost Breakdown" name="elevator_cost_breakdown" invisible="not is_elevator_crm">
+                    <div class="o_teim_cost_sheet">
+                        <h3 class="o_teim_cost_title">PRICE CALCULATION E &amp; E</h3>
+                        <table class="o_teim_cost_table o_teim_cost_header">
+                            <thead>
+                                <tr>
+                                    <th>Description</th>
+                                    <th>Value</th>
+                                    <th>Description</th>
+                                    <th>Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="o_teim_cost_label">Project Name</td>
+                                    <td><field name="site_project_name" nolabel="1"/></td>
+                                    <td class="o_teim_cost_label">Date</td>
+                                    <td><field name="cost_breakdown_date" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Type of Building</td>
+                                    <td><field name="eb_building_type" nolabel="1"/></td>
+                                    <td class="o_teim_cost_label">Site Location</td>
+                                    <td>
+                                        <field name="eb_site_location" nolabel="1" widget="selection" options="{'no_create': True}"/>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Models</td>
+                                    <td>
+                                        <field name="eb_model" nolabel="1" widget="selection" options="{'no_create': True}"/>
+                                    </td>
+                                    <td class="o_teim_cost_label">Capacity</td>
+                                    <td><field name="eb_capacity" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Exchange Rate (Birr/USD)</td>
+                                    <td class="o_teim_cost_num"><field name="eb_exchange_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_label">Total N. of Units</td>
+                                    <td class="o_teim_cost_num"><field name="eb_unit_count" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total N. of Stops</td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_stops" nolabel="1" readonly="1"/></td>
+                                    <td colspan="2">Stops = sum of floors on each unit line</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4 class="o_teim_cost_section">Units and Floors</h4>
+                        <field name="eb_unit_line_ids">
+                            <list editable="bottom">
+                                <field name="sequence" widget="handle"/>
+                                <field name="name"/>
+                                <field name="floors" sum="Total Floors" width="180px"/>
+                            </list>
+                        </field>
+
+                        <h4 class="o_teim_cost_section">Containers and Inland Transport</h4>
+                        <table class="o_teim_cost_table o_teim_cost_calc">
+                            <thead>
+                                <tr>
+                                    <th>Container</th>
+                                    <th class="text-end">N. of Containers</th>
+                                    <th class="text-end">Cost USD</th>
+                                    <th class="text-end">Transportation MDP to AA</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="o_teim_cost_label">20'</td>
+                                    <td class="o_teim_cost_num"><field name="eb_qty_20ft" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_cost_20ft_usd" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_transport_20ft_etb" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">40'</td>
+                                    <td class="o_teim_cost_num"><field name="eb_qty_40ft" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_cost_40ft_usd" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_transport_40ft_etb" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">40HC</td>
+                                    <td class="o_teim_cost_num"><field name="eb_qty_40hc" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_cost_40hc_usd" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_transport_40hc_etb" nolabel="1"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4 class="o_teim_cost_section">Cost Calculation</h4>
+                        <table class="o_teim_cost_table o_teim_cost_calc">
+                            <thead>
+                                <tr>
+                                    <th>Description</th>
+                                    <th class="text-end">Rate</th>
+                                    <th class="text-end">USD</th>
+                                    <th class="text-end">Birr</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="o_teim_cost_label">Ex-work price</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_exwork_usd" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_exwork_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Tana Profit on basic price</td>
+                                    <td class="o_teim_cost_num"><field name="eb_tana_profit_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_tana_profit_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_tana_profit_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Schindler shipping cost</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_schindler_shipping_usd" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_schindler_shipping_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Basic price FOB</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_basic_fob_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_basic_fob_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Handling cost</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_handling_usd" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_handling_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Profit on basic price</td>
+                                    <td class="o_teim_cost_num"><field name="eb_basic_profit_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_basic_profit_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_basic_profit_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total Price FOB Port of Departure</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_fob_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_fob_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Insurance charge</td>
+                                    <td>
+                                        <div class="o_teim_cost_rates">
+                                            <field name="eb_insurance_markup_rate" nolabel="1"/>
+                                            <field name="eb_insurance_rate" nolabel="1"/>
+                                            <field name="eb_insurance_loading_rate" nolabel="1"/>
+                                        </div>
+                                    </td>
+                                    <td class="o_teim_cost_num"><field name="eb_insurance_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_insurance_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Banking charge</td>
+                                    <td class="o_teim_cost_num"><field name="eb_banking_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_banking_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_banking_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Sea freight charge</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_sea_freight_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_sea_freight_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total CIF</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_cif_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_cif_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Custom duties</td>
+                                    <td class="o_teim_cost_num"><field name="eb_customs_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_customs_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_customs_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Surtax</td>
+                                    <td class="o_teim_cost_num"><field name="eb_surtax_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_surtax_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_surtax_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Port service and inland transport</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_inland_transport_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_inland_transport_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total material cost up to the installation site</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_material_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_material_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Installation and commissioning charge</td>
+                                    <td class="o_teim_cost_num"><field name="eb_install_rate_per_stop" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_install_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_install_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Tranking</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_tranking_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_tranking_etb" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Dismantling</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_dismantling_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_dismantling_etb" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Civil Work</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_civil_work_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_civil_work_etb" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Access Control</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_access_control_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_access_control_etb" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Others</td>
+                                    <td class="o_teim_cost_num"><field name="eb_others_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_others_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_others_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total installation and commissioning</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_install_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_total_install_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Contingency</td>
+                                    <td class="o_teim_cost_num"><field name="eb_contingency_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_contingency_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_contingency_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">VAT charge</td>
+                                    <td class="o_teim_cost_num"><field name="eb_vat_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_vat_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_vat_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_total">
+                                    <td class="o_teim_cost_label">Total cost Including VAT</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_grand_total_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_grand_total_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4 class="o_teim_cost_section">Breakdown - Payment Terms (Birr)</h4>
+                        <table class="o_teim_cost_table o_teim_cost_pay">
+                            <thead>
+                                <tr>
+                                    <th>Description</th>
+                                    <th class="text-end">Rate</th>
+                                    <th class="text-end">Birr</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="o_teim_cost_label">100% material + insurance + banking charge</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_material_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">VAT</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_material_vat_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total 100% material + insurance + banking charge</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_material_total_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">100% freight, custom and transportation</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_freight_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Contingency</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_contingency_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">VAT</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_freight_vat_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total 100% freight, custom and transportation</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_freight_total_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total material up to site</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_material_site_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Installation and commissioning schedule 1</td>
+                                    <td class="o_teim_cost_num"><field name="eb_install_schedule_1" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_install_1_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">VAT</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_install_1_vat_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Installation and commissioning schedule 2</td>
+                                    <td class="o_teim_cost_num"><field name="eb_install_schedule_2" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_install_2_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">VAT</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_install_2_vat_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Installation and commissioning schedule 3</td>
+                                    <td class="o_teim_cost_num"><field name="eb_install_schedule_3" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_install_3_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">VAT</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_install_3_vat_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total installation and commissioning</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_install_total_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_total">
+                                    <td class="o_teim_cost_label">Grand Total</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="eb_pay_grand_total_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p class="o_teim_cost_note">
+                            Ask the Logistic Manager each month for the current container and transport rates.
+                            Ask E&amp;E every 6 months for revised installation rates.
+                            If the site is outside Addis Abeba, add 50% to 100% according to distance and access.
+                        </p>
+                    </div>
+                </page>
+                <page string="Spare Parts Cost Breakdown" name="spare_parts_cost_breakdown" invisible="not is_elevator_crm">
+                    <div class="o_teim_cost_sheet">
+                        <h3 class="o_teim_cost_title">PRICE CALCULATION SPARE PARTS</h3>
+                        <table class="o_teim_cost_table o_teim_cost_header">
+                            <thead>
+                                <tr>
+                                    <th>Description</th>
+                                    <th>Value</th>
+                                    <th>Description</th>
+                                    <th>Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="o_teim_cost_label">Project Name</td>
+                                    <td><field name="site_project_name" nolabel="1"/></td>
+                                    <td class="o_teim_cost_label">Date</td>
+                                    <td><field name="cost_breakdown_date" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Type of Building</td>
+                                    <td><field name="sp_building_type" nolabel="1"/></td>
+                                    <td class="o_teim_cost_label">Site Location</td>
+                                    <td>
+                                        <field name="sp_site_location" nolabel="1" widget="selection" options="{'no_create': True}"/>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Country of Origin</td>
+                                    <td><field name="sp_country_of_origin" nolabel="1"/></td>
+                                    <td class="o_teim_cost_label">Currency</td>
+                                    <td>
+                                        <field name="sp_currency_label" nolabel="1" widget="selection" options="{'no_create': True}"/>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Exchange Rate (Birr)</td>
+                                    <td class="o_teim_cost_num"><field name="sp_exchange_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_label">Include Air Freight in Duty</td>
+                                    <td><field name="sp_include_air_freight_in_duty" nolabel="1"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4 class="o_teim_cost_section">Spare Part Items</h4>
+                        <field name="spare_part_line_ids">
+                            <list editable="bottom">
+                                <field name="sequence" widget="handle"/>
+                                <field name="product_id" width="160px"/>
+                                <field name="name" width="160px"/>
+                                <field name="schindler_unit_price" width="160px"/>
+                                <field name="quantity" width="90px"/>
+                                <field name="total_schindler_price" readonly="1" width="170px"/>
+                                <field name="percentage_share" readonly="1" widget="percentage" width="110px"/>
+                                <field name="tana_unit_price" readonly="1" width="140px"/>
+                                <field name="tana_total_price" readonly="1" width="140px"/>
+                                <field name="tana_unit_price_roundup" readonly="1" width="180px"/>
+                                <field name="tana_total_price_roundup" readonly="1" sum="Roundup Total" width="190px"/>
+                            </list>
+                        </field>
+                        <button name="action_apply_spare_parts_to_order_lines"
+                                type="object"
+                                string="Apply to Order Lines"
+                                class="btn-secondary"/>
+
+                        <h4 class="o_teim_cost_section">Cost Components</h4>
+                        <table class="o_teim_cost_table o_teim_cost_calc">
+                            <thead>
+                                <tr>
+                                    <th>Description</th>
+                                    <th class="text-end">Rate</th>
+                                    <th class="text-end"><field name="sp_currency_name" nolabel="1" readonly="1"/></th>
+                                    <th class="text-end">Birr</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="o_teim_cost_label">Material Cost / Dealer Net</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="sp_material_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_material_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Insurance Charge</td>
+                                    <td class="o_teim_cost_num"><field name="sp_insurance_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_insurance_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_insurance_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Banking Charge / Period</td>
+                                    <td class="o_teim_cost_num"><field name="sp_banking_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_banking_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_banking_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Transit Charge</td>
+                                    <td class="o_teim_cost_num"><field name="sp_transit_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_transit_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_transit_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Custom Duty</td>
+                                    <td class="o_teim_cost_num"><field name="sp_customs_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_customs_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_customs_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Surtax</td>
+                                    <td class="o_teim_cost_num"><field name="sp_surtax_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_surtax_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_surtax_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Storage</td>
+                                    <td class="o_teim_cost_num"><field name="sp_storage_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_storage_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_storage_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Local Transport Cost</td>
+                                    <td class="o_teim_cost_num"><field name="sp_local_transport_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_local_transport_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_local_transport_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">General Activities, Admin and Contingency</td>
+                                    <td class="o_teim_cost_num"><field name="sp_admin_contingency_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_admin_contingency_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_admin_contingency_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Profit from Dealer Net</td>
+                                    <td class="o_teim_cost_num"><field name="sp_profit_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_profit_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_profit_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Labour Charge</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="sp_labour_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_labour_etb" nolabel="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">Air Freight</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="sp_air_freight_usd" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_air_freight_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_subtotal">
+                                    <td class="o_teim_cost_label">Total Cost</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="sp_total_cost_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_total_cost_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr>
+                                    <td class="o_teim_cost_label">VAT</td>
+                                    <td class="o_teim_cost_num"><field name="sp_vat_rate" nolabel="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_vat_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_vat_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                                <tr class="o_teim_cost_total">
+                                    <td class="o_teim_cost_label">Grand Total Cost</td>
+                                    <td></td>
+                                    <td class="o_teim_cost_num"><field name="sp_grand_total_usd" nolabel="1" readonly="1"/></td>
+                                    <td class="o_teim_cost_num"><field name="sp_grand_total_etb" nolabel="1" readonly="1"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p class="o_teim_cost_note">
+                            Admin and contingency may vary. In the countryside, increase the labour charge.
+                        </p>
+                    </div>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>
