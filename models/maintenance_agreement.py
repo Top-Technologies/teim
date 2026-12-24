@@ -4,6 +4,12 @@ from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.fields import Command
 
+TERM_DISCOUNTS = {
+    3: 0.0,
+    6: 1.0,
+    12: 3.0,
+}
+
 
 class TeimMaintenanceAgreement(models.Model):
     _name = "teim.maintenance.agreement"
@@ -21,36 +27,94 @@ class TeimMaintenanceAgreement(models.Model):
     elevator_project_id = fields.Many2one(
         comodel_name="teim.elevator.project",
         string="Elevator Project",
-        required=True,
+        required=False,
         ondelete="restrict",
         index=True,
         tracking=True,
     )
-    partner_id = fields.Many2one(
-        related="elevator_project_id.partner_id",
+    lead_id = fields.Many2one(
+        related="elevator_project_id.lead_id",
         store=True,
         readonly=True,
+    )
+    unit_project_ids = fields.Many2many(
+        comodel_name="teim.elevator.project",
+        relation="teim_maintenance_agreement_unit_rel",
+        column1="agreement_id",
+        column2="project_id",
+        string="Covered Units",
+        copy=False,
+    )
+    unit_count = fields.Integer(
+        string="Unit Count",
+        compute="_compute_unit_count",
+        store=True,
+        readonly=False,
+        default=1,
+        tracking=True,
+        help="Number of lift units priced on this project agreement.",
+    )
+    outside_project = fields.Boolean(
+        string="Outside Project",
+        compute="_compute_outside_project",
+        store=True,
+    )
+    partner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Customer",
+        compute="_compute_partner_id",
+        store=True,
+        readonly=False,
+        tracking=True,
+    )
+    brand_id = fields.Many2one(
+        comodel_name="teim.brand",
+        string="Brand",
+        compute="_compute_brand_id",
+        store=True,
+        readonly=False,
+        tracking=True,
+        ondelete="restrict",
     )
     company_id = fields.Many2one(
-        related="elevator_project_id.company_id",
+        comodel_name="res.company",
+        string="Company",
+        compute="_compute_company_id",
         store=True,
-        readonly=True,
+        readonly=False,
+        default=lambda self: self.env.company,
     )
     currency_id = fields.Many2one(
-        related="elevator_project_id.currency_id",
+        related="company_id.currency_id",
         store=True,
         readonly=True,
     )
     territory_id = fields.Many2one(
-        related="elevator_project_id.territory_id",
+        comodel_name="teim.territory",
+        string="Territory",
+        compute="_compute_territory_id",
+        store=True,
+        readonly=False,
+    )
+    team_leader_id = fields.Many2one(
+        comodel_name="hr.employee",
+        string="Team Leader",
+        related="territory_id.team_leader_id",
+        store=True,
         readonly=True,
     )
     fee = fields.Monetary(
-        string="Monthly Fee",
+        string="Monthly Fee per Unit",
         currency_field="currency_id",
         default=0.0,
         tracking=True,
         required=True,
+    )
+    monthly_amount = fields.Monetary(
+        string="Monthly Total",
+        currency_field="currency_id",
+        compute="_compute_payment_amounts",
+        store=True,
     )
     duration_months = fields.Integer(
         string="Contract Term (months)",
@@ -58,9 +122,26 @@ class TeimMaintenanceAgreement(models.Model):
         required=True,
         tracking=True,
     )
+    discount_percent = fields.Float(
+        string="Discount (%)",
+        compute="_compute_payment_amounts",
+        store=True,
+    )
+    amount_untaxed = fields.Monetary(
+        string="Term Amount",
+        currency_field="currency_id",
+        compute="_compute_payment_amounts",
+        store=True,
+    )
+    amount_total = fields.Monetary(
+        string="Total Payment",
+        currency_field="currency_id",
+        compute="_compute_payment_amounts",
+        store=True,
+    )
     sale_order_id = fields.Many2one(
         comodel_name="sale.order",
-        string="Subscription",
+        string="Sales Order",
         copy=False,
         readonly=True,
         index=True,
@@ -77,12 +158,20 @@ class TeimMaintenanceAgreement(models.Model):
         tracking=True,
     )
     maintenance_start_date = fields.Date(
-        related="elevator_project_id.maintenance_start_date",
         string="Maintenance Start",
+        compute="_compute_maintenance_start_date",
+        inverse="_inverse_maintenance_start_date",
+        store=True,
         readonly=False,
     )
     start_date = fields.Date(string="Start Date", readonly=True, tracking=True)
     end_date = fields.Date(string="End Date", readonly=True, tracking=True)
+    extension_ids = fields.One2many(
+        comodel_name="teim.contract.extension",
+        inverse_name="agreement_id",
+        string="Contract Extensions",
+    )
+    extension_count = fields.Integer(compute="_compute_extension_count")
     state = fields.Selection(
         selection=[
             ("received", "Received"),
@@ -94,15 +183,15 @@ class TeimMaintenanceAgreement(models.Model):
         tracking=True,
         copy=False,
     )
-    subscription_status = fields.Selection(
+    sale_order_status = fields.Selection(
         selection=[
             ("draft", "Quotation"),
-            ("active", "Active"),
-            ("suspended", "Suspended"),
-            ("closed", "Closed"),
+            ("sent", "Quotation Sent"),
+            ("sale", "Sales Order"),
+            ("cancel", "Cancelled"),
         ],
-        string="Subscription Status",
-        compute="_compute_subscription_status",
+        string="Sales Order Status",
+        compute="_compute_sale_order_status",
     )
     invoice_count = fields.Integer(compute="_compute_invoice_count")
 
@@ -113,20 +202,161 @@ class TeimMaintenanceAgreement(models.Model):
                 vals["name"] = self.env["ir.sequence"].next_by_code(
                     "teim.maintenance.agreement"
                 ) or "New"
-        return super().create(vals_list)
+        agreements = super().create(vals_list)
+        agreements._teim_sync_unit_projects()
+        agreements._check_one_open_agreement()
+        return agreements
 
-    @api.constrains("elevator_project_id", "state")
+    def write(self, vals):
+        result = super().write(vals)
+        if "elevator_project_id" in vals:
+            self._teim_sync_unit_projects()
+        if {"fee", "unit_count", "duration_months"} & set(vals):
+            self._teim_sync_draft_sale_line()
+        return result
+
+    def _teim_building_projects(self):
+        self.ensure_one()
+        project = self.elevator_project_id
+        if not project:
+            return self.env["teim.elevator.project"]
+        return project
+
+    def _teim_sync_unit_projects(self):
+        for agreement in self:
+            projects = agreement._teim_building_projects()
+            if set(agreement.unit_project_ids.ids) != set(projects.ids):
+                agreement.unit_project_ids = projects
+            agreement._teim_sync_draft_sale_line()
+            if agreement.state == "active" and agreement.start_date and agreement.end_date:
+                for project in projects:
+                    project_vals = {}
+                    if project.maintenance_contract_start_date != agreement.start_date:
+                        project_vals["maintenance_contract_start_date"] = agreement.start_date
+                    if project.maintenance_contract_end_date != agreement.end_date:
+                        project_vals["maintenance_contract_end_date"] = agreement.end_date
+                    if not project.maintenance_start_date:
+                        project_vals["maintenance_start_date"] = agreement.start_date
+                    if project_vals:
+                        project.write(project_vals)
+
+    def _teim_sync_draft_sale_line(self):
+        for agreement in self:
+            order = agreement.sale_order_id
+            if not order or order.state not in ("draft", "sent"):
+                continue
+            line = order.order_line.filtered(lambda item: not item.display_type)[:1]
+            if not line:
+                continue
+            units = agreement.unit_count or 1
+            quantity = (agreement.duration_months or 0) * units
+            discount = TERM_DISCOUNTS.get(agreement.duration_months, 0.0)
+            line_vals = {}
+            if line.currency_id.compare_amounts(line.price_unit, agreement.fee) != 0:
+                line_vals["price_unit"] = agreement.fee
+            if line.discount != discount:
+                line_vals["discount"] = discount
+            if line.product_uom_qty != quantity:
+                line_vals["product_uom_qty"] = quantity
+            if line_vals:
+                line.write(line_vals)
+
+    @api.depends("unit_project_ids", "elevator_project_id", "state")
+    def _compute_unit_count(self):
+        for agreement in self:
+            if agreement.elevator_project_id and (
+                agreement.state == "received" or not agreement.unit_count
+            ):
+                agreement.unit_count = len(agreement.elevator_project_id.unit_ids) or len(agreement.unit_project_ids) or 1
+            elif not agreement.unit_count:
+                agreement.unit_count = 1
+
+    @api.depends("elevator_project_id")
+    def _compute_outside_project(self):
+        for agreement in self:
+            agreement.outside_project = not agreement.elevator_project_id
+
+    @api.depends("elevator_project_id", "elevator_project_id.partner_id")
+    def _compute_partner_id(self):
+        for agreement in self:
+            if agreement.elevator_project_id:
+                agreement.partner_id = agreement.elevator_project_id.partner_id
+            else:
+                agreement.partner_id = agreement.partner_id
+
+    @api.depends("elevator_project_id", "elevator_project_id.brand")
+    def _compute_brand_id(self):
+        for agreement in self:
+            if agreement.elevator_project_id:
+                agreement.brand_id = agreement.elevator_project_id.brand
+            else:
+                agreement.brand_id = agreement.brand_id
+
+    @api.depends("elevator_project_id", "elevator_project_id.company_id")
+    def _compute_company_id(self):
+        for agreement in self:
+            if agreement.elevator_project_id:
+                agreement.company_id = agreement.elevator_project_id.company_id
+            else:
+                agreement.company_id = agreement.company_id or self.env.company
+
+    @api.depends("elevator_project_id", "elevator_project_id.territory_id")
+    def _compute_territory_id(self):
+        for agreement in self:
+            if agreement.elevator_project_id:
+                agreement.territory_id = agreement.elevator_project_id.territory_id
+            else:
+                agreement.territory_id = agreement.territory_id
+
+    @api.depends("elevator_project_id", "elevator_project_id.maintenance_start_date")
+    def _compute_maintenance_start_date(self):
+        for agreement in self:
+            if agreement.elevator_project_id:
+                agreement.maintenance_start_date = agreement.elevator_project_id.maintenance_start_date
+            else:
+                agreement.maintenance_start_date = agreement.maintenance_start_date
+
+    def _inverse_maintenance_start_date(self):
+        for agreement in self:
+            if agreement.elevator_project_id:
+                agreement.elevator_project_id.maintenance_start_date = agreement.maintenance_start_date
+
+    @api.depends("extension_ids")
+    def _compute_extension_count(self):
+        for agreement in self:
+            agreement.extension_count = len(agreement.extension_ids)
+
+    @api.constrains("elevator_project_id", "partner_id", "brand_id")
+    def _check_outside_project_fields(self):
+        for agreement in self:
+            if agreement.elevator_project_id:
+                continue
+            if not agreement.partner_id:
+                raise ValidationError(_("Set the customer on a maintenance agreement created outside a project."))
+            if not agreement.brand_id:
+                raise ValidationError(_("Set the brand on a maintenance agreement created outside a project."))
+
+    @api.constrains("unit_count")
+    def _check_unit_count(self):
+        for agreement in self:
+            if agreement.unit_count <= 0:
+                raise ValidationError(_("The agreement must cover at least one unit."))
+
+    @api.constrains("elevator_project_id", "unit_project_ids", "state")
     def _check_one_open_agreement(self):
         open_states = ("received", "suspended", "active")
-        for agreement in self.filtered(lambda item: item.state in open_states):
-            duplicate = self.search_count([
-                ("elevator_project_id", "=", agreement.elevator_project_id.id),
+        for agreement in self.filtered(lambda item: item.state in open_states and item.elevator_project_id):
+            covered = agreement.unit_project_ids or agreement.elevator_project_id
+            duplicate = self.search([
                 ("state", "in", open_states),
                 ("id", "!=", agreement.id),
-            ])
+                "|",
+                ("elevator_project_id", "in", covered.ids),
+                ("unit_project_ids", "in", covered.ids),
+            ], limit=1)
             if duplicate:
                 raise ValidationError(
-                    _("This elevator already has an open maintenance agreement.")
+                    _("This project already has an open maintenance agreement.")
                 )
 
     @api.constrains("duration_months")
@@ -135,20 +365,22 @@ class TeimMaintenanceAgreement(models.Model):
             if agreement.duration_months <= 0:
                 raise ValidationError(_("The contract term must be at least one month."))
 
-    @api.depends("sale_order_id.subscription_state")
-    def _compute_subscription_status(self):
-        mapping = {
-            "1_draft": "draft",
-            "2_renewal": "draft",
-            "3_progress": "active",
-            "4_paused": "suspended",
-            "5_renewed": "closed",
-            "6_churn": "closed",
-            "7_upsell": "draft",
-        }
+    @api.depends("fee", "unit_count", "duration_months", "currency_id")
+    def _compute_payment_amounts(self):
         for agreement in self:
-            order = agreement.sudo().sale_order_id
-            agreement.subscription_status = mapping.get(order.subscription_state, False)
+            discount = TERM_DISCOUNTS.get(agreement.duration_months, 0.0)
+            units = agreement.unit_count or 1
+            monthly = (agreement.fee or 0.0) * units
+            untaxed = monthly * (agreement.duration_months or 0)
+            agreement.monthly_amount = monthly
+            agreement.discount_percent = discount
+            agreement.amount_untaxed = untaxed
+            agreement.amount_total = untaxed * (1.0 - discount / 100.0)
+
+    @api.depends("sale_order_id.state")
+    def _compute_sale_order_status(self):
+        for agreement in self:
+            agreement.sale_order_status = agreement.sudo().sale_order_id.state or False
 
     @api.depends("sale_order_id.invoice_ids")
     def _compute_invoice_count(self):
@@ -156,13 +388,20 @@ class TeimMaintenanceAgreement(models.Model):
             agreement.invoice_count = len(agreement.sudo().sale_order_id.invoice_ids)
 
     def action_confirm_subscription(self):
-        """Confirm the subscription, then leave it suspended until signed and paid."""
+        return self.action_confirm_sale_order()
+
+    def action_confirm_sale_order(self):
+        """Create and confirm the term sales order, then wait for signature and payment."""
         for agreement in self:
             if agreement.state == "active":
                 continue
+            if not agreement.partner_id:
+                raise UserError(_("Set the customer before confirming the maintenance agreement."))
             if agreement.currency_id.is_zero(agreement.fee):
-                raise UserError(_("Set the monthly maintenance fee before confirming."))
-            order = agreement.sale_order_id or agreement._teim_create_subscription()
+                raise UserError(_("Set the monthly maintenance fee per unit before confirming."))
+            if agreement.sale_order_id:
+                agreement._teim_sync_draft_sale_line()
+            order = agreement.sale_order_id or agreement._teim_create_sale_order()
             if order.state in ("draft", "sent"):
                 order.with_context(teim_defer_subscription_gate=True).action_confirm()
             order._teim_apply_maintenance_gate()
@@ -193,10 +432,13 @@ class TeimMaintenanceAgreement(models.Model):
         return True
 
     def action_view_subscription(self):
+        return self.action_view_sale_order()
+
+    def action_view_sale_order(self):
         self.ensure_one()
         return {
             "type": "ir.actions.act_window",
-            "name": _("Subscription"),
+            "name": _("Sales Order"),
             "res_model": "sale.order",
             "res_id": self.sale_order_id.id,
             "view_mode": "form",
@@ -208,7 +450,7 @@ class TeimMaintenanceAgreement(models.Model):
         invoices = self.sale_order_id.invoice_ids
         action = {
             "type": "ir.actions.act_window",
-            "name": _("Recurring Invoices"),
+            "name": _("Invoices"),
             "res_model": "account.move",
             "target": "current",
         }
@@ -222,39 +464,51 @@ class TeimMaintenanceAgreement(models.Model):
         return action
 
     def _teim_create_subscription(self, start=None):
+        return self._teim_create_sale_order(start=start)
+
+    def _teim_create_sale_order(self, start=None):
         self.ensure_one()
         product = self.env.ref("teim.product_elevator_maintenance").product_variant_id
-        plan = self.env.ref("teim.plan_maintenance_monthly")
         start = start or fields.Date.context_today(self)
         end = start + relativedelta(months=self.duration_months) - relativedelta(days=1)
-        order = self.env["sale.order"].sudo().with_context(
-            teim_defer_subscription_gate=True,
-        ).create({
+        site_label = (
+            self.elevator_project_id.site_name
+            or self.elevator_project_id.name
+            if self.elevator_project_id
+            else self.partner_id.name
+        )
+        discount = TERM_DISCOUNTS.get(self.duration_months, 0.0)
+        units = self.unit_count or 1
+        quantity = (self.duration_months or 0) * units
+        order = self.env["sale.order"].sudo().create({
             "partner_id": self.partner_id.id,
             "company_id": self.company_id.id,
-            "plan_id": plan.id,
-            "start_date": start,
-            "end_date": end,
             "origin": self.name,
             "teim_maintenance_agreement_id": self.id,
             "order_line": [Command.create({
                 "product_id": product.id,
-                "product_uom_qty": 1,
+                "product_uom_qty": quantity,
                 "price_unit": self.fee,
-                "name": _("%s — %s") % (
-                    product.display_name,
-                    self.elevator_project_id.site_name or self.elevator_project_id.name,
-                ),
+                "discount": discount,
+                "name": _("%(product)s — %(site)s (%(units)s units, %(months)s months)") % {
+                    "product": product.display_name,
+                    "site": site_label,
+                    "units": units,
+                    "months": self.duration_months,
+                },
             })],
         })
         line = order.order_line.filtered(lambda item: not item.display_type)[:1]
-        if line and line.currency_id.compare_amounts(line.price_unit, self.fee) != 0:
-            line.price_unit = self.fee
-        if order.start_date != start or order.end_date != end:
-            order.with_context(teim_skip_subscription_gate=True).write({
-                "start_date": start,
-                "end_date": end,
-            })
+        if line:
+            line_vals = {}
+            if line.currency_id.compare_amounts(line.price_unit, self.fee) != 0:
+                line_vals["price_unit"] = self.fee
+            if line.discount != discount:
+                line_vals["discount"] = discount
+            if line.product_uom_qty != quantity:
+                line_vals["product_uom_qty"] = quantity
+            if line_vals:
+                line.write(line_vals)
         self.sale_order_id = order.id
         self.start_date = start
         self.end_date = end
@@ -325,20 +579,10 @@ class TeimMaintenanceAgreement(models.Model):
 
     def _teim_ensure_term(self):
         self.ensure_one()
-        order = self.sale_order_id
-        if not order:
-            return
-        start = order.start_date or fields.Date.context_today(self)
-        end = order.end_date or (
+        start = self.start_date or fields.Date.context_today(self)
+        end = self.end_date or (
             start + relativedelta(months=self.duration_months) - relativedelta(days=1)
         )
-        vals = {}
-        if order.start_date != start:
-            vals["start_date"] = start
-        if order.end_date != end:
-            vals["end_date"] = end
-        if vals:
-            order.with_context(teim_skip_subscription_gate=True).write(vals)
         if self.start_date != start or self.end_date != end:
             self.write({"start_date": start, "end_date": end})
 
@@ -351,17 +595,20 @@ class TeimMaintenanceAgreement(models.Model):
             lambda move: move.state == "posted" and move.move_type == "out_invoice"
         )
         if posted:
-            missing = posted.filtered(lambda move: not move.teim_elevator_project_id)
-            if missing:
-                missing.write({"teim_elevator_project_id": self.elevator_project_id.id})
+            if self.elevator_project_id:
+                missing = posted.filtered(lambda move: not move.teim_elevator_project_id)
+                if missing:
+                    missing.write({"teim_elevator_project_id": self.elevator_project_id.id})
             return posted
-        order.order_line._reset_subscription_qty_to_invoice()
+        if order.is_subscription:
+            order.order_line._reset_subscription_qty_to_invoice()
         invoices = order.sudo()._create_invoices()
         if not invoices:
             raise UserError(
-                _("The subscription could not create the first maintenance invoice.")
+                _("The sales order could not create the maintenance invoice.")
             )
-        invoices.write({"teim_elevator_project_id": self.elevator_project_id.id})
+        if self.elevator_project_id:
+            invoices.write({"teim_elevator_project_id": self.elevator_project_id.id})
         invoices.sudo().action_post()
         return invoices
 
@@ -371,9 +618,9 @@ class TeimMaintenanceAgreement(models.Model):
         agreements = self.with_context(teim_in_maintenance_gate=True)
         for agreement in agreements:
             order = agreement.sale_order_id
-            if not order or order.state != "sale" or not order.is_subscription:
+            if not order or order.state != "sale":
                 continue
-            if order.subscription_state in ("5_renewed", "6_churn"):
+            if order.is_subscription and order.subscription_state in ("5_renewed", "6_churn"):
                 continue
             agreement._teim_ensure_term()
             agreement._teim_ensure_first_invoice()
@@ -386,35 +633,38 @@ class TeimMaintenanceAgreement(models.Model):
         self.ensure_one()
         order = self.sale_order_id
         was_active = self.state == "active"
-        already_suspended = self.state == "suspended" and order.subscription_state == "4_paused"
-        if order.subscription_state == "3_progress":
+        already_suspended = self.state == "suspended"
+        if order.is_subscription and order.subscription_state == "3_progress":
             order.with_context(teim_skip_subscription_gate=True).pause_subscription()
         if self.state != "suspended":
             self.state = "suspended"
-        project = self.elevator_project_id
-        if was_active or project.maintenance_contract_start_date or project.maintenance_contract_end_date:
-            project.write({
-                "maintenance_contract_start_date": False,
-                "maintenance_contract_end_date": False,
-            })
+        projects = self.unit_project_ids or self.elevator_project_id
+        for project in projects:
+            if was_active or project.maintenance_contract_start_date or project.maintenance_contract_end_date:
+                project.write({
+                    "maintenance_contract_start_date": False,
+                    "maintenance_contract_end_date": False,
+                })
         if already_suspended:
             return
         self.message_post(
             body=_(
-                "Subscription %(subscription)s is suspended. Maintenance starts "
-                "after the agreement is signed and the opening invoice is paid."
-            ) % {"subscription": order.display_name},
+                "Sales order %(order)s is waiting. Maintenance starts "
+                "after the agreement is signed and the invoice is paid."
+            ) % {"order": order.display_name},
             subtype_xmlid="mail.mt_note",
         )
 
     def _teim_mark_active(self):
         self.ensure_one()
         order = self.sale_order_id
-        already_active = self.state == "active" and order.subscription_state == "3_progress"
-        if order.subscription_state == "4_paused":
+        already_active = self.state == "active"
+        if order.is_subscription and order.subscription_state == "4_paused":
             order.with_context(teim_skip_subscription_gate=True).resume_subscription()
-        start = order.start_date
-        end = order.end_date
+        start = self.start_date or fields.Date.context_today(self)
+        end = self.end_date or (
+            start + relativedelta(months=self.duration_months) - relativedelta(days=1)
+        )
         vals = {}
         if self.state != "active":
             vals["state"] = "active"
@@ -424,29 +674,57 @@ class TeimMaintenanceAgreement(models.Model):
             vals["end_date"] = end
         if vals:
             self.write(vals)
-        project = self.elevator_project_id
-        project_vals = {}
-        if project.maintenance_contract_start_date != start:
-            project_vals["maintenance_contract_start_date"] = start
-        if project.maintenance_contract_end_date != end:
-            project_vals["maintenance_contract_end_date"] = end
-        if not project.maintenance_start_date:
-            project_vals["maintenance_start_date"] = start
-        if project_vals:
-            project.write(project_vals)
-        elif not already_active:
-            project._teim_schedule_next_visit()
-        if project.maintenance_equipment_id:
-            project.maintenance_equipment_id._teim_ensure_preventive_schedule()
+        projects = self.unit_project_ids or self.elevator_project_id
+        for project in projects:
+            project_vals = {}
+            if project.maintenance_contract_start_date != start:
+                project_vals["maintenance_contract_start_date"] = start
+            if project.maintenance_contract_end_date != end:
+                project_vals["maintenance_contract_end_date"] = end
+            if not project.maintenance_start_date:
+                project_vals["maintenance_start_date"] = start
+            if project_vals:
+                project.write(project_vals)
+            elif not already_active:
+                project._teim_schedule_next_visit()
+            if project.maintenance_equipment_id:
+                project.maintenance_equipment_id._teim_ensure_preventive_schedule()
         if already_active:
             return
         self.message_post(
             body=_(
-                "Maintenance is active. Subscription %(subscription)s will keep "
-                "creating recurring invoices, and preventive work is scheduled."
-            ) % {"subscription": order.display_name},
+                "Maintenance is active. Sales order %(order)s is paid, "
+                "and preventive work is scheduled."
+            ) % {"order": order.display_name},
             subtype_xmlid="mail.mt_note",
         )
+
+    def action_create_contract_extension(self):
+        self.ensure_one()
+        extension = self.env["teim.contract.extension"].create({
+            "agreement_id": self.id,
+            "partner_id": self.partner_id.id,
+            "brand_id": self.brand_id.id,
+        })
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Contract Extension"),
+            "res_model": "teim.contract.extension",
+            "res_id": extension.id,
+            "view_mode": "form",
+            "target": "current",
+        }
+
+    def action_view_contract_extensions(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Contract Extensions"),
+            "res_model": "teim.contract.extension",
+            "view_mode": "list,form",
+            "domain": [("agreement_id", "=", self.id)],
+            "context": {"default_agreement_id": self.id},
+        }
 
 
 class SignRequest(models.Model):

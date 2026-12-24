@@ -29,7 +29,10 @@
                     <group string="Project">
                         <group>
                             <field name="site_project_name"/>
-                            <field name="site_address"/>
+                            <field name="site_address" widget="teim_site_map"/>
+                            <field name="site_latitude" invisible="1"/>
+                            <field name="site_longitude" invisible="1"/>
+                            <field name="site_map_located" readonly="1"/>
                             <field name="site_project_ref"/>
                             <field name="site_opportunity_ref"/>
                         </group>
@@ -38,7 +41,6 @@
                             <field name="site_building_rise"/>
                             <field name="site_market_segment"/>
                             <field name="site_success_probability"/>
-                            <field name="site_opportunity_status"/>
                         </group>
                     </group>
                     <group string="Dates">
@@ -47,16 +49,34 @@
                             <field name="site_expected_order_date"/>
                         </group>
                         <group>
-                            <field name="site_first_offer_date"/>
-                            <field name="site_latest_offer_date"/>
+                            <field name="site_first_offer_date" readonly="1"/>
+                            <field name="site_latest_offer_date" readonly="1"/>
                         </group>
                     </group>
+                    <field name="site_offer_date_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="offer_date"/>
+                            <field name="note"/>
+                        </list>
+                    </field>
                     <group string="Volume">
                         <group>
                             <field name="site_elevator_count"/>
                             <field name="site_escalator_count"/>
+                            <field name="site_escalator_width" invisible="site_escalator_count &lt;= 0"/>
+                            <field name="site_escalator_height" invisible="site_escalator_count &lt;= 0"/>
+                            <field name="teim_units_pending" invisible="1"/>
                         </group>
                     </group>
+                    <field name="site_lift_ids">
+                        <list editable="bottom">
+                            <field name="name"/>
+                            <field name="elevator_category"/>
+                            <field name="arrangement"/>
+                            <field name="reference_number"/>
+                        </list>
+                    </field>
                     <group string="Shaft &amp; Structure">
                         <group>
                             <field name="site_shaft_width"/>
@@ -65,8 +85,7 @@
                             <field name="site_overhead_height"/>
                         </group>
                         <group>
-                            <field name="site_elevator_category"/>
-                            <field name="site_arrangement"/>
+                            <field name="site_arrangement" invisible="1"/>
                             <field name="site_product_line"/>
                             <field name="site_machine_room_available" invisible="1"/>
                             <field name="site_shaft_construction"/>
@@ -99,6 +118,20 @@
                     <group string="Site Photographs">
                         <field name="site_attachment_ids" widget="many2many_binary"/>
                     </group>
+                </page>
+                <page string="Activities" name="teim_activities" invisible="not is_elevator_crm">
+                    <field name="teim_activity_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="activity_date"/>
+                            <field name="activity_type_id"/>
+                            <field name="summary"/>
+                            <field name="user_id" widget="many2one_avatar_user"/>
+                            <field name="note"/>
+                            <field name="state" widget="badge"/>
+                            <button name="action_mark_done" type="object" string="Done" invisible="state == 'done'"/>
+                        </list>
+                    </field>
                 </page>
                 <page string="Technical Assessment" name="technical_assessment" invisible="not is_elevator_crm">
                     <group string="Technical Specifications">
@@ -137,10 +170,14 @@
                 <button name="action_vendor_quotation" type="object"
                         string="Vendor Quotation"
                         invisible="not is_elevator_crm or type == 'lead'"/>
+                <button name="action_generate_offer" type="object"
+                        string="Generate Offer"
+                        class="btn-primary"
+                        invisible="not is_elevator_crm or type == 'lead'"/>
                 <button name="action_create_elevator_project" type="object"
                         string="New Project"
                         class="btn-primary"
-                        invisible="not is_elevator_crm or type == 'lead' or teim_purchase_order_count == 0 or (quotation_count == 0 and sale_order_count == 0) or teim_elevator_project_count != 0"/>
+                        invisible="not is_elevator_crm or type == 'lead' or teim_purchase_order_count == 0 or (quotation_count == 0 and sale_order_count == 0) or not teim_units_pending"/>
             </xpath>
         </field>
     </record>
@@ -152,6 +189,8 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='partner_ref']" position="after">
                 <field name="teim_lead_id" readonly="1" invisible="not teim_lead_id"/>
+                <field name="teim_missing_purchase_documents" readonly="1"
+                       invisible="not teim_lead_id or not teim_missing_purchase_documents"/>
             </xpath>
         </field>
     </record>

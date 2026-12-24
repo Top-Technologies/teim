@@ -4,6 +4,7 @@
     <record id="teim_settings_form" model="ir.ui.view">
         <field name="name">teim.settings.form</field>
         <field name="model">teim.settings</field>
+        <field name="priority">1</field>
         <field name="arch" type="xml">
             <form string="Advance Payments" create="false" delete="false">
                 <sheet>
@@ -16,9 +17,32 @@
                         <field name="electrical_advance_percent" required="1"/>
                     </group>
                     <p class="text-muted">
-                        Enter the percentage of the sales order collected before each installation phase.
-                        The final invoice is the amount that remains.
+                        Enter the company default percentage collected before each installation phase.
+                        Each project and each lift unit can use its own percentages. The final invoice is the amount that remains.
                     </p>
+                    <notebook>
+                        <page string="Projects" name="projects">
+                            <field name="project_ids">
+                                <list editable="bottom" create="false" delete="false">
+                                    <field name="name"/>
+                                    <field name="partner_id"/>
+                                    <field name="unit_summary"/>
+                                    <field name="mechanical_advance_percent"/>
+                                    <field name="electrical_advance_percent"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Units" name="units">
+                            <field name="unit_ids">
+                                <list editable="bottom" create="false" delete="false">
+                                    <field name="project_id"/>
+                                    <field name="unit_ref"/>
+                                    <field name="mechanical_advance_percent"/>
+                                    <field name="electrical_advance_percent"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
                 </sheet>
             </form>
         </field>
@@ -29,6 +53,78 @@
         <field name="model_id" ref="model_teim_settings"/>
         <field name="state">code</field>
         <field name="code">action = model.action_open()</field>
+    </record>
+
+    <record id="teim_cost_settings_form" model="ir.ui.view">
+        <field name="name">teim.settings.cost.form</field>
+        <field name="model">teim.settings</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Cost Breakdown Defaults" create="false" delete="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1>Cost Breakdown Defaults</h1>
+                    </div>
+                    <group string="Elevator">
+                        <group>
+                            <field name="cost_eb_exchange_rate"/>
+                            <field name="cost_eb_cost_20ft_usd"/>
+                            <field name="cost_eb_transport_20ft_etb"/>
+                            <field name="cost_eb_cost_40ft_usd"/>
+                            <field name="cost_eb_transport_40ft_etb"/>
+                            <field name="cost_eb_cost_40hc_usd"/>
+                            <field name="cost_eb_transport_40hc_etb"/>
+                            <field name="cost_eb_tana_profit_rate"/>
+                            <field name="cost_eb_basic_profit_rate"/>
+                            <field name="cost_eb_insurance_markup_rate"/>
+                            <field name="cost_eb_insurance_rate"/>
+                            <field name="cost_eb_insurance_loading_rate"/>
+                        </group>
+                        <group>
+                            <field name="cost_eb_banking_rate"/>
+                            <field name="cost_eb_customs_rate"/>
+                            <field name="cost_eb_surtax_rate"/>
+                            <field name="cost_eb_install_rate_per_stop"/>
+                            <field name="cost_eb_others_rate"/>
+                            <field name="cost_eb_contingency_rate"/>
+                            <field name="cost_eb_vat_rate"/>
+                            <field name="cost_eb_install_schedule_1"/>
+                            <field name="cost_eb_install_schedule_2"/>
+                            <field name="cost_eb_install_schedule_3"/>
+                        </group>
+                    </group>
+                    <group string="Spare Parts">
+                        <group>
+                            <field name="cost_sp_exchange_rate"/>
+                            <field name="cost_sp_insurance_rate"/>
+                            <field name="cost_sp_banking_rate"/>
+                            <field name="cost_sp_transit_rate"/>
+                            <field name="cost_sp_customs_rate"/>
+                            <field name="cost_sp_surtax_rate"/>
+                            <field name="cost_sp_storage_rate"/>
+                        </group>
+                        <group>
+                            <field name="cost_sp_local_transport_rate"/>
+                            <field name="cost_sp_admin_contingency_rate"/>
+                            <field name="cost_sp_profit_rate"/>
+                            <field name="cost_sp_labour_etb"/>
+                            <field name="cost_sp_air_freight_usd"/>
+                            <field name="cost_sp_vat_rate"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        These values are copied onto a new elevator opportunity and can then be changed on that opportunity.
+                    </p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_cost_settings_action" model="ir.actions.server">
+        <field name="name">Cost Breakdown Defaults</field>
+        <field name="model_id" ref="model_teim_settings"/>
+        <field name="state">code</field>
+        <field name="code">action = model.with_context(teim_settings_view='cost', teim_settings_open=True).action_open()</field>
     </record>
 
 </odoo>

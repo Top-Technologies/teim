@@ -1,3 +1,5 @@
+import re
+
 from odoo import api, fields, models, _
 
 
@@ -23,49 +25,246 @@ class SaleOrder(models.Model):
         index=True,
         ondelete="set null",
     )
+    teim_service_request_id = fields.Many2one(
+        comodel_name="teim.service.request",
+        string="Service Request",
+        copy=False,
+        index=True,
+        ondelete="set null",
+    )
+    teim_sale_channel_locked = fields.Boolean(
+        compute="_compute_teim_sale_channel_locked",
+    )
+    ex_work_date = fields.Date(string="Ex-Work Date", tracking=True)
+    teim_missing_sale_documents = fields.Char(
+        compute="_compute_teim_missing_sale_documents",
+        string="Missing Order Documents",
+    )
 
     @api.depends("teim_elevator_project_ids")
     def _compute_teim_elevator_project_count(self):
         for order in self:
             order.teim_elevator_project_count = len(order.teim_elevator_project_ids)
 
+    @api.depends("opportunity_id.is_elevator_crm")
+    def _compute_teim_sale_channel_locked(self):
+        for order in self:
+            order.teim_sale_channel_locked = bool(order.opportunity_id.is_elevator_crm)
+
+    @api.depends(
+        "opportunity_id.is_elevator_crm",
+        "teim_elevator_project_ids",
+        "teim_service_request_id",
+        "teim_maintenance_agreement_id",
+        "order_line.product_id",
+        "teim_document_count",
+        "message_attachment_count",
+        "state",
+    )
+    def _compute_teim_missing_sale_documents(self):
+        for order in self:
+            if not order._teim_needs_sale_documents():
+                order.teim_missing_sale_documents = False
+                continue
+            missing = order._teim_missing_sale_documents()
+            order.teim_missing_sale_documents = ", ".join(missing)
+
+    def _teim_elevator_channel_vals(self, vals):
+        opportunity = self.env["crm.lead"].browse(vals.get("opportunity_id")) if vals.get("opportunity_id") else self.env["crm.lead"]
+        if opportunity.is_elevator_crm and "workshop_sale_channel" in self._fields:
+            vals = dict(vals)
+            vals["workshop_sale_channel"] = "elevator"
+        return vals
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        vals_list = [self._teim_elevator_channel_vals(vals) for vals in vals_list]
+        orders = super().create(vals_list)
+        orders._teim_apply_elevator_sale_channel()
+        orders._teim_sync_ex_work_date()
+        return orders
+
     def action_confirm(self):
+        warnings = self._teim_purchase_document_warnings() + self._teim_sale_document_warnings()
         res = super().action_confirm()
         self._teim_create_elevator_projects()
+        if warnings:
+            message = "\n".join(warnings)
+            for order in self:
+                order.message_post(
+                    body=_("Document warning on confirmation:<br/>%s") % message.replace("\n", "<br/>"),
+                    subtype_xmlid="mail.mt_note",
+                )
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "title": _("Documents missing"),
+                    "message": message,
+                    "type": "warning",
+                    "sticky": True,
+                    "next": {"type": "ir.actions.client", "tag": "reload"},
+                },
+            }
         return res
+
+    def _teim_linked_purchase_orders(self):
+        self.ensure_one()
+        orders = self.env["purchase.order"]
+        if self.opportunity_id:
+            orders |= self.opportunity_id.teim_purchase_order_ids
+        orders |= self.env["purchase.order"].search([
+            ("teim_elevator_project_id", "in", self.teim_elevator_project_ids.ids),
+            ("state", "!=", "cancel"),
+        ]) if self.teim_elevator_project_ids else self.env["purchase.order"]
+        return orders.filtered(lambda order: order.state != "cancel")
+
+    def _teim_purchase_document_warnings(self):
+        warnings = []
+        for order in self.filtered(
+            lambda sale: not sale.teim_service_request_id
+            and not sale.teim_maintenance_agreement_id
+            and (sale.opportunity_id.is_elevator_crm or sale.teim_elevator_project_ids)
+        ):
+            purchases = order._teim_linked_purchase_orders()
+            if not purchases:
+                warnings.append(_(
+                    "%s: no purchase order is linked, so PDMA and the other purchase documents cannot be checked."
+                ) % order.name)
+                continue
+            for purchase in purchases:
+                missing = purchase._teim_missing_purchase_documents()
+                if missing:
+                    warnings.append(_(
+                        "%(sale)s / %(purchase)s is missing: %(docs)s.",
+                        sale=order.name,
+                        purchase=purchase.name,
+                        docs=", ".join(missing),
+                    ))
+        return warnings
+
+    def _teim_needs_sale_documents(self):
+        self.ensure_one()
+        if self.state == "cancel":
+            return False
+        if self.teim_service_request_id or self.teim_maintenance_agreement_id:
+            return False
+        if self.opportunity_id.is_elevator_crm or self.teim_elevator_project_ids:
+            return True
+        return bool(self.order_line.filtered(
+            lambda line: line.product_id.is_elevator and not line.display_type
+        ))
+
+    def _teim_sale_document_haystack(self):
+        self.ensure_one()
+        names = []
+        if not isinstance(self.id, int):
+            return ""
+        documents = self.env["documents.document"].search([
+            ("res_model", "=", "sale.order"),
+            ("res_id", "=", self.id),
+            ("type", "!=", "folder"),
+        ])
+        for document in documents:
+            names.append(document.name or "")
+            names.extend(document.tag_ids.mapped("name"))
+        attachments = self.env["ir.attachment"].search([
+            ("res_model", "=", "sale.order"),
+            ("res_id", "=", self.id),
+        ])
+        names.extend(attachments.mapped("name"))
+        cleaned = []
+        for name in names:
+            text = (name or "").strip().lower()
+            if not text:
+                continue
+            if any(text.startswith(prefix) for prefix in (
+                "quotation",
+                "sales order",
+                "pro-forma invoice",
+                "proforma invoice",
+            )):
+                continue
+            cleaned.append(text)
+        return " ".join(cleaned)
+
+    def _teim_missing_sale_documents(self):
+        self.ensure_one()
+        haystack = self._teim_sale_document_haystack()
+        missing = []
+        required = (
+            ("PDM", (r"\bpdm\b",)),
+            ("LMS", (r"\blms\b",)),
+        )
+        for label, patterns in required:
+            if not any(re.search(pattern, haystack) for pattern in patterns):
+                missing.append(label)
+        return missing
+
+    def _teim_sale_document_warnings(self):
+        warnings = []
+        for order in self.filtered(lambda sale: sale._teim_needs_sale_documents()):
+            missing = order._teim_missing_sale_documents()
+            if missing:
+                warnings.append(_(
+                    "%(sale)s is missing: %(docs)s.",
+                    sale=order.name,
+                    docs=", ".join(missing),
+                ))
+        return warnings
 
     def _teim_create_elevator_projects(self):
         Project = self.env["teim.elevator.project"]
-        for order in self:
+        for order in self.filtered(
+            lambda sale: not sale.teim_service_request_id and not sale.teim_maintenance_agreement_id
+        ):
+            if order.opportunity_id and order.opportunity_id.is_elevator_crm:
+                order.opportunity_id._teim_ensure_elevator_projects(
+                    order, require_purchase=False
+                )
+                purchase = order.opportunity_id._teim_main_purchase_order()
+                first_project = order.opportunity_id.teim_elevator_project_ids[:1]
+                if purchase and first_project and not purchase.teim_elevator_project_id:
+                    purchase.teim_elevator_project_id = first_project.id
+                continue
             lines = order.order_line.filtered(
                 lambda line: line.product_id.is_elevator and not line.display_type
             )
-            linked = order.teim_elevator_project_ids
-            if order.opportunity_id:
-                linked |= order.opportunity_id.teim_elevator_project_ids
-            pending = linked.filtered(lambda project: not project.sale_order_line_id)
+            specs = []
+            unit_number = 0
+            contract_value = 0.0
+            first_line = lines[:1]
             for line in lines:
-                existing = Project.search([("sale_order_line_id", "=", line.id)], limit=1)
-                if existing:
-                    continue
-                if pending:
-                    project = pending[0]
-                    pending -= project
-                    project.write({
-                        "sale_order_id": order.id,
-                        "sale_order_line_id": line.id,
-                        "contract_value": line.price_subtotal,
-                        "lead_id": project.lead_id.id or order.opportunity_id.id,
+                qty = max(int(line.product_uom_qty or 1), 1)
+                contract_value += line.price_subtotal or 0.0
+                for _offset in range(qty):
+                    unit_number += 1
+                    specs.append({
+                        "unit_index": unit_number,
+                        "unit_ref": "L%s" % unit_number,
+                        "site_lift_id": False,
+                        "floors": False,
                     })
-                    continue
-                vals = order._teim_prepare_elevator_project_vals(line)
-                project = Project.create(vals)
-                if order.opportunity_id:
-                    purchase = order.opportunity_id._teim_main_purchase_order()
-                    if purchase and not purchase.teim_elevator_project_id:
-                        purchase.teim_elevator_project_id = project.id
+            if not specs:
+                continue
+            existing = Project.search([
+                ("sale_order_id", "=", order.id),
+            ], order="id")
+            if existing:
+                project = existing[:1]
+                if project.state == "installation":
+                    project.contract_value = contract_value
+                project._teim_ensure_units(specs)
+                continue
+            project = Project.create(order._teim_prepare_elevator_project_vals(
+                first_line,
+                unit_index=1,
+                unit_ref="L1",
+                contract_value=contract_value,
+            ))
+            project._teim_ensure_units(specs)
 
-    def _teim_prepare_elevator_project_vals(self, line):
+    def _teim_prepare_elevator_project_vals(self, line, unit_index=1, unit_ref=None, contract_value=None):
         self.ensure_one()
         product = line.product_id
         template = product.product_tmpl_id
@@ -73,9 +272,13 @@ class SaleOrder(models.Model):
             "partner_id": self.partner_id.id,
             "sale_order_id": self.id,
             "sale_order_line_id": line.id,
-            "contract_value": line.price_subtotal,
+            "contract_value": line.price_subtotal if contract_value is None else contract_value,
             "company_id": self.company_id.id,
             "state": "installation",
+            "ex_work_date": self.ex_work_date,
+            "unit_index": unit_index,
+            "unit_ref": unit_ref or "L%s" % unit_index,
+            "location": unit_ref or "L%s" % unit_index,
         }
         if self.opportunity_id:
             vals["lead_id"] = self.opportunity_id.id
@@ -126,7 +329,16 @@ class SaleOrder(models.Model):
 
     # Contract value follows the sales order while the project is still in installation.
     def write(self, vals):
+        if "workshop_sale_channel" in vals and not self.env.context.get("teim_skip_sale_channel"):
+            locked = self.filtered(lambda order: order.opportunity_id.is_elevator_crm)
+            if locked and vals.get("workshop_sale_channel") != "elevator":
+                vals = dict(vals)
+                vals["workshop_sale_channel"] = "elevator"
         res = super().write(vals)
+        if {"opportunity_id", "workshop_sale_channel"} & set(vals):
+            self._teim_apply_elevator_sale_channel()
+        if "ex_work_date" in vals:
+            self._teim_sync_ex_work_date()
         if "order_line" in vals:
             self._teim_sync_contract_values()
         if (
@@ -141,12 +353,42 @@ class SaleOrder(models.Model):
         agreements = self.mapped("teim_maintenance_agreement_id")
         agreements._teim_apply_gate()
 
+    def _teim_apply_elevator_sale_channel(self):
+        if "workshop_sale_channel" not in self._fields:
+            return
+        elevator_orders = self.filtered(
+            lambda order: order.opportunity_id.is_elevator_crm and order.workshop_sale_channel != "elevator"
+        )
+        if elevator_orders:
+            elevator_orders.with_context(teim_skip_sale_channel=True).write({
+                "workshop_sale_channel": "elevator",
+            })
+
+    def _teim_sync_ex_work_date(self):
+        for order in self:
+            if not order.ex_work_date:
+                continue
+            projects = order.teim_elevator_project_ids
+            if order.opportunity_id:
+                projects |= order.opportunity_id.teim_elevator_project_ids
+            projects.filtered(lambda project: project.ex_work_date != order.ex_work_date).write({
+                "ex_work_date": order.ex_work_date,
+            })
+
     def _teim_sync_contract_values(self):
         for order in self:
-            for project in order.teim_elevator_project_ids.filtered(
+            projects = order.teim_elevator_project_ids.filtered(
                 lambda p: p.state == "installation" and p.sale_order_line_id
-            ):
-                project.contract_value = project.sale_order_line_id.price_subtotal
+            )
+            if order.opportunity_id:
+                projects |= order.opportunity_id.teim_elevator_project_ids.filtered(
+                    lambda p: p.state == "installation"
+                )
+            for project in projects:
+                if project.lead_id:
+                    project.contract_value = project.lead_id._teim_job_contract_value(order)
+                else:
+                    project.contract_value = order.amount_untaxed
 
     def action_view_teim_elevator_projects(self):
         self.ensure_one()

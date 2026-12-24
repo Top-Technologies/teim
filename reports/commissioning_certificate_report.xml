@@ -27,15 +27,17 @@
                             <tr><td>Floors</td><td><span t-field="doc.floors"/></td></tr>
                             <tr><td>Test Date</td><td><span t-field="doc.test_date"/></td></tr>
                         </table>
-                        <h4>Test Results</h4>
-                        <table class="table table-bordered table-sm">
-                            <tr><td>Safety Tests</td><td><span t-field="doc.safety_test"/></td></tr>
-                            <tr><td>Load Test</td><td><span t-field="doc.load_test"/></td></tr>
-                            <tr><td>Emergency Test</td><td><span t-field="doc.emergency_test"/></td></tr>
-                            <tr><td>Door Operation</td><td><span t-field="doc.door_operation_test"/></td></tr>
-                            <tr><td>Power Failure</td><td><span t-field="doc.power_failure_test"/></td></tr>
-                            <tr><td>Final Inspection</td><td><span t-field="doc.final_inspection"/></td></tr>
-                        </table>
+                        <t t-if="doc.round != 'first'">
+                            <h4>Test Results</h4>
+                            <table class="table table-bordered table-sm">
+                                <tr><td>Safety Tests</td><td><span t-field="doc.safety_test"/></td></tr>
+                                <tr><td>Load Test</td><td><span t-field="doc.load_test"/></td></tr>
+                                <tr><td>Emergency Test</td><td><span t-field="doc.emergency_test"/></td></tr>
+                                <tr><td>Door Operation</td><td><span t-field="doc.door_operation_test"/></td></tr>
+                                <tr><td>Power Failure</td><td><span t-field="doc.power_failure_test"/></td></tr>
+                                <tr><td>Final Inspection</td><td><span t-field="doc.final_inspection"/></td></tr>
+                            </table>
+                        </t>
                         <div class="row mt-5">
                             <div class="col-6">
                                 <p>Engineer: <span t-field="doc.engineer_id"/></p>

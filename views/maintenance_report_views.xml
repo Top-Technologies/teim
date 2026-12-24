@@ -18,13 +18,17 @@
                 <field name="owner_id" string="Tana Final Contact With" optional="show"/>
                 <field name="commission_no" string="commission no" optional="show"/>
                 <field name="name" string="id" readonly="1"/>
+                <field name="unit_summary" string="Lift Units" optional="show"/>
+                <field name="unit_ref" string="Selected Unit" optional="hide"/>
                 <field name="brand" string="brand" optional="show" widget="selection"/>
                 <field name="model" string="model" optional="show" widget="selection"/>
                 <field name="location" string="location" optional="show"/>
                 <field name="territory_id" string="Territory" optional="show"/>
+                <field name="team_leader_id" string="Team Leader" optional="show"/>
+                <field name="technician_id" string="maintenance team id" optional="show"/>
                 <field name="warranty_start_date" string="warranty start date" readonly="1" optional="show"/>
-                <field name="maintenance_start_date" string="maintenance contract Start date" readonly="1"/>
-                <field name="maintenance_agreement_end_date" string="maintenance contract end date" readonly="1"/>
+                <field name="maintenance_contract_start_date" string="maintenance contract Start date"/>
+                <field name="maintenance_contract_end_date" string="maintenance contract end date"/>
                 <field name="maintenance_agreement_price" string="Contract Value ETB" sum="Total" readonly="1"/>
                 <field name="under_contract" string="under contract" readonly="1"/>
                 <field name="under_maintenance" string="under maintenance" readonly="1"/>
@@ -47,6 +51,8 @@
                 <field name="model"/>
                 <field name="location"/>
                 <field name="territory_id" string="Territory"/>
+                <field name="team_leader_id" string="Team Leader"/>
+                <field name="technician_id" string="maintenance team id"/>
                 <filter name="under_contract" string="under contract"
                         domain="[('under_contract', '=', True)]"/>
                 <filter name="under_maintenance" string="under maintenance"

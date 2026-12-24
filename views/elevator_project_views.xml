@@ -7,15 +7,19 @@
         <field name="arch" type="xml">
             <list string="Elevator Projects">
                 <field name="name"/>
+                <field name="unit_summary"/>
+                <field name="unit_count"/>
+                <field name="reference_number"/>
                 <field name="partner_id"/>
                 <field name="site_name"/>
                 <field name="location"/>
                 <field name="model"/>
-                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="commission_no"/>
                 <field name="contract_value" sum="Total Contract"/>
                 <field name="total_cost" sum="Total Cost"/>
                 <field name="actual_profit" sum="Total Profit"/>
-                <field name="installation_progress" widget="progressbar"/>
+                <field name="technician_id"/>
+                <field name="cpsi_status" widget="badge"/>
                 <field name="state" widget="badge"
                        decoration-warning="state == 'installation'"
                        decoration-success="state in ('handover', 'warranty')"/>
@@ -54,6 +58,9 @@
                             invisible="state != 'warranty' or maintenance_agreement_open"
                             groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
                     <field name="maintenance_agreement_open" invisible="1"/>
+                    <button name="action_open_unit_handover" type="object" string="Handover"
+                            class="btn-secondary"
+                            invisible="state not in ('testing', 'handover', 'warranty')"/>
                     <button name="action_advance_state" type="object" string="Advance Stage"
                             class="btn-secondary"
                             invisible="state == 'warranty'"
@@ -98,6 +105,12 @@
                     </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
+                        <h2>
+                            <field name="unit_ids" invisible="1"/>
+                            <field name="current_unit_id"
+                                   options="{'no_create': True, 'no_open': True}"
+                                   domain="[('id', 'in', unit_ids)]"/>
+                        </h2>
                     </div>
                     <group>
                         <group string="Customer &amp; Site">
@@ -105,6 +118,10 @@
                             <field name="owner_id"/>
                             <field name="product_imported_by_id"/>
                             <field name="site_name"/>
+                            <field name="unit_index" readonly="1"/>
+                            <field name="unit_ref"/>
+                            <field name="site_lift_id" readonly="1"/>
+                            <field name="reference_number"/>
                             <field name="location"/>
                             <field name="brand" widget="selection"/>
                             <field name="model" widget="selection"/>
@@ -114,6 +131,8 @@
                         <group string="Contract &amp; Profitability">
                             <field name="currency_id" invisible="1"/>
                             <field name="contract_value"/>
+                            <field name="mechanical_advance_percent"/>
+                            <field name="electrical_advance_percent"/>
                             <field name="invoiced_revenue"/>
                             <field name="total_cost"/>
                             <field name="actual_profit"/>
@@ -132,13 +151,19 @@
                             <field name="under_warranty"/>
                         </group>
                         <group string="CPSI">
+                            <field name="cpsi_status"/>
                             <field name="maintenance_interval_months"/>
                             <field name="next_maintenance_date"/>
+                            <field name="cpsi_five_year_date"/>
+                            <field name="cpsi_five_year_alert_date"/>
+                            <field name="cpsi_five_year_alert_sent" invisible="1"/>
                         </group>
                     </group>
                     <group string="Maintenance">
                         <group>
                             <field name="territory_id"/>
+                            <field name="team_leader_id"/>
+                            <field name="technician_id"/>
                             <field name="maintenance_agreement_id"/>
                             <field name="under_maintenance_by_others"/>
                             <field name="warranty_alert_date"/>
@@ -148,6 +173,8 @@
                         <group>
                             <field name="install_start_date"/>
                             <field name="install_end_date"/>
+                            <field name="ex_work_date"/>
+                            <field name="preparation_letter_notified" invisible="1"/>
                         </group>
                         <group>
                             <field name="user_id" widget="many2one_avatar_user"/>
@@ -156,8 +183,24 @@
                         </group>
                     </group>
                     <notebook>
+                        <page string="Units" name="units">
+                            <field name="unit_ids">
+                                <list editable="bottom">
+                                    <field name="unit_index"/>
+                                    <field name="unit_ref"/>
+                                    <field name="site_lift_id"/>
+                                    <field name="reference_number"/>
+                                    <field name="location"/>
+                                    <field name="serial_no"/>
+                                    <field name="mechanical_advance_percent"/>
+                                    <field name="electrical_advance_percent"/>
+                                    <field name="handover_id"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
                         <page string="Checklist" name="checklist">
-                            <field name="checklist_item_ids">
+                            <field name="checklist_item_ids" domain="[('unit_id', 'in', [current_unit_id, False])]">
                                 <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="test_stage"/>
@@ -189,11 +232,23 @@
                             </field>
                         </page>
                         <page string="Commissioning" name="commissioning">
-                            <field name="commissioning_certificate_ids">
+                            <field name="commissioning_certificate_ids" domain="[('unit_id', 'in', [current_unit_id, False])]">
                                 <list>
                                     <field name="name"/>
+                                    <field name="unit_id"/>
                                     <field name="round"/>
                                     <field name="test_date"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Handover" name="handover">
+                            <field name="handover_ids" domain="[('unit_id', 'in', [current_unit_id, False])]"
+                                   context="{'default_elevator_project_id': id, 'default_unit_id': current_unit_id}">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="unit_id"/>
+                                    <field name="handover_date"/>
                                     <field name="state" widget="badge"/>
                                 </list>
                             </field>
@@ -211,6 +266,9 @@
         <field name="arch" type="xml">
             <search>
                 <field name="name"/>
+                <field name="unit_summary"/>
+                <field name="unit_ref"/>
+                <field name="reference_number"/>
                 <field name="partner_id"/>
                 <field name="site_name"/>
                 <field name="user_id"/>
@@ -221,6 +279,8 @@
                         domain="[('warranty_end_date', '!=', False)]"/>
                 <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_unit" string="Lift Unit" context="{'group_by': 'unit_ref'}"/>
+                    <filter name="group_site" string="Project Name" context="{'group_by': 'site_name'}"/>
                     <filter name="group_pm" string="Project Manager" context="{'group_by': 'user_id'}"/>
                 </group>
             </search>

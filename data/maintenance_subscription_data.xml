@@ -10,7 +10,7 @@
         <record id="product_elevator_maintenance" model="product.template">
             <field name="name">Elevator Maintenance</field>
             <field name="type">service</field>
-            <field name="recurring_invoice" eval="True"/>
+            <field name="recurring_invoice" eval="False"/>
             <field name="invoice_policy">order</field>
             <field name="sale_ok" eval="True"/>
             <field name="purchase_ok" eval="False"/>

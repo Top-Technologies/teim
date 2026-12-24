@@ -1,0 +1,27 @@
+.o_teim_site_map {
+    width: 100%;
+}
+
+.o_teim_site_map_row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.o_teim_site_map_row .o_input {
+    flex: 1 1 auto;
+}
+
+.o_teim_site_map_canvas {
+    height: 280px;
+    width: 100%;
+    border: 1px solid #d8dadd;
+    border-radius: 4px;
+}
+
+.o_teim_site_map_hint {
+    margin-top: 4px;
+    color: #6c757d;
+    font-size: 12px;
+}

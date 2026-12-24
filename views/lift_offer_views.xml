@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_lift_offer_form" model="ir.ui.view">
+        <field name="name">teim.lift.offer.form</field>
+        <field name="model">teim.lift.offer</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_download_xlsx" type="object"
+                            string="Download Excel (.xlsx)"
+                            class="btn-primary"/>
+                    <button name="action_download_docx" type="object"
+                            string="Download Word (.docx)"
+                            class="btn-secondary"/>
+                    <button name="action_refresh_from_crm" type="object"
+                            string="Refresh from CRM"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Offer">
+                            <field name="lead_id" readonly="1"/>
+                            <field name="offer_date" readonly="lock_offer_date"/>
+                            <field name="lock_offer_date" invisible="1"/>
+                            <field name="ref_no"/>
+                            <field name="partner_name" readonly="lock_partner_name"/>
+                            <field name="lock_partner_name" invisible="1"/>
+                            <field name="partner_city" readonly="lock_partner_city"/>
+                            <field name="lock_partner_city" invisible="1"/>
+                            <field name="project_name" readonly="lock_project_name"/>
+                            <field name="lock_project_name" invisible="1"/>
+                            <field name="offer_ref" readonly="lock_offer_ref"/>
+                            <field name="lock_offer_ref" invisible="1"/>
+                        </group>
+                        <group string="Cover">
+                            <field name="supply_title" readonly="lock_supply_title"/>
+                            <field name="lock_supply_title" invisible="1"/>
+                            <field name="intro_units" readonly="lock_intro_units"/>
+                            <field name="lock_intro_units" invisible="1"/>
+                            <field name="signer_name" readonly="lock_signer_name"/>
+                            <field name="lock_signer_name" invisible="1"/>
+                            <field name="signer_title" readonly="lock_signer_title"/>
+                            <field name="lock_signer_title" invisible="1"/>
+                            <field name="delivery_months"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lift Units">
+                            <field name="unit_ids">
+                                <list>
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="spec_title"/>
+                                    <field name="version"/>
+                                    <field name="lift_type"/>
+                                    <field name="load"/>
+                                    <field name="stops"/>
+                                </list>
+                                <form>
+                                    <group>
+                                        <group>
+                                            <field name="name"/>
+                                            <field name="spec_title" readonly="lock_spec_title"/>
+                                            <field name="lock_spec_title" invisible="1"/>
+                                            <field name="version" readonly="lock_version"/>
+                                            <field name="lock_version" invisible="1"/>
+                                            <field name="lift_type" readonly="lock_lift_type"/>
+                                            <field name="lock_lift_type" invisible="1"/>
+                                            <field name="elevator_count" readonly="lock_elevator_count"/>
+                                            <field name="lock_elevator_count" invisible="1"/>
+                                            <field name="design_compliance"/>
+                                            <field name="load" readonly="lock_load"/>
+                                            <field name="lock_load" invisible="1"/>
+                                            <field name="speed" readonly="lock_speed"/>
+                                            <field name="lock_speed" invisible="1"/>
+                                            <field name="stops" readonly="lock_stops"/>
+                                            <field name="lock_stops" invisible="1"/>
+                                            <field name="travel" readonly="lock_travel"/>
+                                            <field name="lock_travel" invisible="1"/>
+                                            <field name="floor_designation" readonly="lock_floor_designation"/>
+                                            <field name="lock_floor_designation" invisible="1"/>
+                                        </group>
+                                        <group>
+                                            <field name="drive_type" readonly="lock_drive_type"/>
+                                            <field name="lock_drive_type" invisible="1"/>
+                                            <field name="starts_per_hour"/>
+                                            <field name="control_type" readonly="lock_control_type"/>
+                                            <field name="lock_control_type" invisible="1"/>
+                                            <field name="operation" readonly="lock_operation"/>
+                                            <field name="lock_operation" invisible="1"/>
+                                            <field name="entrances" readonly="lock_entrances"/>
+                                            <field name="lock_entrances" invisible="1"/>
+                                            <field name="car_size" readonly="lock_car_size"/>
+                                            <field name="lock_car_size" invisible="1"/>
+                                            <field name="door_type" readonly="lock_door_type"/>
+                                            <field name="lock_door_type" invisible="1"/>
+                                            <field name="door_size" readonly="lock_door_size"/>
+                                            <field name="lock_door_size" invisible="1"/>
+                                            <field name="machine_room" readonly="lock_machine_room"/>
+                                            <field name="lock_machine_room" invisible="1"/>
+                                            <field name="shaft_size" readonly="lock_shaft_size"/>
+                                            <field name="lock_shaft_size" invisible="1"/>
+                                            <field name="overhead_height" readonly="lock_overhead_height"/>
+                                            <field name="lock_overhead_height" invisible="1"/>
+                                            <field name="pit_depth" readonly="lock_pit_depth"/>
+                                            <field name="lock_pit_depth" invisible="1"/>
+                                            <field name="power_supply" readonly="lock_power_supply"/>
+                                            <field name="lock_power_supply" invisible="1"/>
+                                            <field name="power_tolerance"/>
+                                            <field name="shaft_light"/>
+                                        </group>
+                                    </group>
+                                    <group string="Options">
+                                        <field name="options" nolabel="1" placeholder="One option per line"/>
+                                    </group>
+                                    <group string="Landing and Car Finishing">
+                                        <group>
+                                            <field name="landing_panel_type"/>
+                                            <field name="landing_panel_service"/>
+                                            <field name="landing_panel_service_ends"/>
+                                            <field name="landing_panel_finishing"/>
+                                            <field name="landing_indicator_type"/>
+                                            <field name="landing_indicator_finishing"/>
+                                            <field name="car_front_wall"/>
+                                            <field name="car_side_walls"/>
+                                            <field name="car_rear_wall"/>
+                                            <field name="car_operating_panel"/>
+                                        </group>
+                                        <group>
+                                            <field name="mirror"/>
+                                            <field name="handrail"/>
+                                            <field name="platform"/>
+                                            <field name="ceiling"/>
+                                            <field name="lighting"/>
+                                            <field name="car_sills"/>
+                                            <field name="landing_door_sill"/>
+                                            <field name="landing_door_finishing"/>
+                                            <field name="car_door_finishing"/>
+                                            <field name="door_protection"/>
+                                        </group>
+                                    </group>
+                                </form>
+                            </field>
+                        </page>
+                        <page string="Price Detail">
+                            <group>
+                                <group>
+                                    <field name="price_heading" readonly="lock_price_heading"/>
+                                    <field name="lock_price_heading" invisible="1"/>
+                                    <field name="material_for" readonly="lock_material_for"/>
+                                    <field name="lock_material_for" invisible="1"/>
+                                    <field name="fob_usd" readonly="lock_fob_usd"/>
+                                    <field name="lock_fob_usd" invisible="1"/>
+                                    <field name="inland_freight_etb" readonly="lock_inland_freight_etb"/>
+                                    <field name="lock_inland_freight_etb" invisible="1"/>
+                                    <field name="transportation_etb" readonly="lock_transportation_etb"/>
+                                    <field name="lock_transportation_etb" invisible="1"/>
+                                    <field name="customs_etb" readonly="lock_customs_etb"/>
+                                    <field name="lock_customs_etb" invisible="1"/>
+                                    <field name="material_vat_etb" readonly="lock_material_vat_etb"/>
+                                    <field name="lock_material_vat_etb" invisible="1"/>
+                                    <field name="total_material_etb" readonly="lock_total_material_etb"/>
+                                    <field name="lock_total_material_etb" invisible="1"/>
+                                </group>
+                                <group>
+                                    <field name="install_for" readonly="lock_install_for"/>
+                                    <field name="lock_install_for" invisible="1"/>
+                                    <field name="install_etb" readonly="lock_install_etb"/>
+                                    <field name="lock_install_etb" invisible="1"/>
+                                    <field name="install_vat_etb" readonly="lock_install_vat_etb"/>
+                                    <field name="lock_install_vat_etb" invisible="1"/>
+                                    <field name="total_install_etb" readonly="lock_total_install_etb"/>
+                                    <field name="lock_total_install_etb" invisible="1"/>
+                                    <field name="grand_for" readonly="lock_grand_for"/>
+                                    <field name="lock_grand_for" invisible="1"/>
+                                    <field name="grand_total_etb" readonly="lock_grand_total_etb"/>
+                                    <field name="lock_grand_total_etb" invisible="1"/>
+                                    <field name="exchange_date" readonly="lock_exchange_date"/>
+                                    <field name="lock_exchange_date" invisible="1"/>
+                                    <field name="exchange_rate" readonly="lock_exchange_rate"/>
+                                    <field name="lock_exchange_rate" invisible="1"/>
+                                </group>
+                            </group>
+                            <group string="Installation Payment">
+                                <group>
+                                    <field name="pay_install_1_etb" readonly="lock_pay_install_1_etb"/>
+                                    <field name="lock_pay_install_1_etb" invisible="1"/>
+                                    <field name="pay_install_1_vat_etb" readonly="lock_pay_install_1_vat_etb"/>
+                                    <field name="lock_pay_install_1_vat_etb" invisible="1"/>
+                                    <field name="pay_install_2_etb" readonly="lock_pay_install_2_etb"/>
+                                    <field name="lock_pay_install_2_etb" invisible="1"/>
+                                </group>
+                                <group>
+                                    <field name="pay_install_2_vat_etb" readonly="lock_pay_install_2_vat_etb"/>
+                                    <field name="lock_pay_install_2_vat_etb" invisible="1"/>
+                                    <field name="pay_install_3_etb" readonly="lock_pay_install_3_etb"/>
+                                    <field name="lock_pay_install_3_etb" invisible="1"/>
+                                    <field name="pay_install_3_vat_etb" readonly="lock_pay_install_3_vat_etb"/>
+                                    <field name="lock_pay_install_3_vat_etb" invisible="1"/>
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+</odoo>

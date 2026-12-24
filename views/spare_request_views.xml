@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_spare_request_list" model="ir.ui.view">
+        <field name="name">teim.spare.request.list</field>
+        <field name="model">teim.spare.request</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="state == 'rejected'">
+                <field name="name"/>
+                <field name="service_request_id"/>
+                <field name="elevator_project_id"/>
+                <field name="partner_id"/>
+                <field name="requested_by"/>
+                <field name="has_shortage"/>
+                <field name="picking_id"/>
+                <field name="purchase_order_id"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_spare_request_form" model="ir.ui.view">
+        <field name="name">teim.spare.request.form</field>
+        <field name="model">teim.spare.request</field>
+        <field name="arch" type="xml">
+            <form string="Spare Part Request">
+                <header>
+                    <button name="action_submit" string="Submit" type="object" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_manager_approve" string="Approve 1 — Requester's Manager" type="object"
+                            class="btn-success" invisible="state != 'submitted'"/>
+                    <button name="action_store_approve" string="Approve 2 — Store" type="object"
+                            class="btn-success" invisible="state != 'manager_approved'"/>
+                    <button name="action_confirm_after_purchase" string="Confirm After Purchase" type="object"
+                            class="btn-success" invisible="state != 'waiting_purchase'"/>
+                    <button name="action_issue" string="Confirm Issue" type="object" class="btn-success"
+                            invisible="state != 'store_approved'"/>
+                    <button name="action_open_flag_return_wizard" string="Flag Non-Fitting / Defective" type="object"
+                            invisible="state not in ('issued', 'return_flagged', 'partially_returned')"/>
+                    <button name="action_process_flagged_returns" string="Process Flagged Returns" type="object"
+                            class="btn-primary" invisible="state != 'return_flagged'"/>
+                    <button name="action_return_unused" string="Return Unused Parts" type="object"
+                            invisible="state not in ('issued', 'return_flagged', 'partially_returned')"/>
+                    <button name="action_reject" string="Reject" type="object" class="btn-danger"
+                            invisible="state not in ('submitted', 'manager_approved', 'store_approved', 'waiting_purchase')"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,submitted,manager_approved,store_approved,issued"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="service_request_id" readonly="state != 'draft'"/>
+                            <field name="elevator_project_id"/>
+                            <field name="partner_id"/>
+                            <field name="unit_id"/>
+                            <field name="requested_by"/>
+                            <field name="has_shortage"/>
+                            <field name="origin_request_id" readonly="1" invisible="not origin_request_id"/>
+                        </group>
+                        <group>
+                            <field name="picking_id"/>
+                            <field name="return_picking_id"/>
+                            <field name="purchase_order_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Lines">
+                            <field name="line_ids" readonly="state != 'draft'">
+                                <list editable="bottom">
+                                    <field name="product_id"/>
+                                    <field name="qty_requested"/>
+                                    <field name="qty_available"/>
+                                    <field name="qty_issued"/>
+                                    <field name="qty_returned"/>
+                                    <field name="product_uom_id"/>
+                                    <field name="unit_price"/>
+                                    <field name="unit_cost"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Returns">
+                            <field name="return_ids">
+                                <list create="false">
+                                    <field name="product_id"/>
+                                    <field name="qty"/>
+                                    <field name="reason"/>
+                                    <field name="disposition"/>
+                                    <field name="request_replacement"/>
+                                    <field name="state" widget="badge"/>
+                                    <button name="action_cancel" type="object" string="Cancel"
+                                            invisible="state != 'flagged'"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes">
+                            <field name="notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_spare_request_action" model="ir.actions.act_window">
+        <field name="name">Spare Part Requests</field>
+        <field name="res_model">teim.spare.request</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[]</field>
+        <field name="context">{}</field>
+    </record>
+
+</odoo>

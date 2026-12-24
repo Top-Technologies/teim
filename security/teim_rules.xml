@@ -2,6 +2,12 @@
 <odoo>
     <data noupdate="1">
 
+        <record id="teim_elevator_unit_company_rule" model="ir.rule">
+            <field name="name">TEIM Elevator Unit: multi-company</field>
+            <field name="model_id" ref="model_teim_elevator_unit"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
         <record id="teim_elevator_project_company_rule" model="ir.rule">
             <field name="name">TEIM Elevator Project: multi-company</field>
             <field name="model_id" ref="model_teim_elevator_project"/>
@@ -68,6 +74,12 @@
             <field name="perm_unlink" eval="False"/>
         </record>
 
+        <record id="teim_spare_request_company_rule" model="ir.rule">
+            <field name="name">TEIM Spare Request: multi-company</field>
+            <field name="model_id" ref="model_teim_spare_request"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
         <record id="teim_territory_company_rule" model="ir.rule">
             <field name="name">TEIM Territory: multi-company</field>
             <field name="model_id" ref="model_teim_territory"/>
@@ -88,6 +100,12 @@
         <record id="teim_maintenance_agreement_company_rule" model="ir.rule">
             <field name="name">TEIM Maintenance Agreement: multi-company</field>
             <field name="model_id" ref="model_teim_maintenance_agreement"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="teim_contract_extension_company_rule" model="ir.rule">
+            <field name="name">TEIM Contract Extension: multi-company</field>
+            <field name="model_id" ref="model_teim_contract_extension"/>
             <field name="domain_force">[('company_id', 'in', company_ids)]</field>
         </record>
 

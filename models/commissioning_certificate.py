@@ -29,6 +29,12 @@ class TeimCommissioningCertificate(models.Model):
         ondelete="cascade",
         index=True,
     )
+    unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit Record",
+        ondelete="set null",
+        index=True,
+    )
     partner_id = fields.Many2one(
         related="elevator_project_id.partner_id",
         store=True,
@@ -143,8 +149,8 @@ class TeimCommissioningCertificate(models.Model):
     )
     round = fields.Selection(
         selection=[
-            ("first", "1st Testing & Commissioning"),
-            ("second", "2nd Testing & Commissioning"),
+            ("first", "Mechanical Revision"),
+            ("second", "Testing & Commissioning"),
             ("audit", "SIAS / CPSI Safety Certificate"),
         ],
         string="Check",
@@ -216,6 +222,16 @@ class TeimCommissioningCertificate(models.Model):
                 ) or "New"
             if vals.get("round") and not vals.get("test_stage"):
                 vals["test_stage"] = self._ROUND_TEST_STAGE.get(vals["round"])
+            if not vals.get("unit_id") and vals.get("elevator_project_id"):
+                project = self.env["teim.elevator.project"].browse(vals["elevator_project_id"])
+                if project.current_unit_id:
+                    vals["unit_id"] = project.current_unit_id.id
+            if not vals.get("lift_unit") and vals.get("unit_id"):
+                unit = self.env["teim.elevator.unit"].browse(vals["unit_id"])
+                vals["lift_unit"] = unit.unit_ref
+            elif not vals.get("lift_unit") and vals.get("elevator_project_id"):
+                project = self.env["teim.elevator.project"].browse(vals["elevator_project_id"])
+                vals["lift_unit"] = project.unit_ref
         return super().create(vals_list)
 
     def write(self, vals):
@@ -280,6 +296,9 @@ class TeimCommissioningCertificate(models.Model):
             }.get(task.teim_preparation_result)
 
     def action_mark_failed(self):
+        self.ensure_one()
+        if self.task_id and (self.task_id.teim_is_mechanical_test or self.task_id.teim_is_electrical_test):
+            return self.task_id._teim_open_fail_rework_wizard()
         for cert in self:
             cert.write({
                 "state": "failed",
@@ -288,10 +307,18 @@ class TeimCommissioningCertificate(models.Model):
 
     def action_schedule_retest(self):
         for cert in self:
+            if cert.elevator_project_id:
+                group = "mechanical" if cert.round == "first" else "electrical"
+                if cert.elevator_project_id._teim_rework_pending(group):
+                    raise UserError(_(
+                        "Complete the rework tasks before starting %s again."
+                    ) % (cert.round == "first" and _("Mechanical Revision") or _("Testing & Commissioning")))
             cert.write({
                 "state": "re_test",
                 "iteration": (cert.iteration or 1) + 1,
             })
+            if cert.task_id:
+                cert.task_id.teim_elevator_project_id._teim_trigger_quality_checks()
 
     def action_mark_passed(self):
         for cert in self:
@@ -316,6 +343,8 @@ class TeimCommissioningCertificate(models.Model):
 
     def _validate_all_tests_pass(self):
         self.ensure_one()
+        if self.round == "first":
+            return
         test_fields = [
             "safety_test", "load_test", "emergency_test",
             "door_operation_test", "power_failure_test", "final_inspection",

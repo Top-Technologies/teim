@@ -10,12 +10,17 @@ class ProjectProject(models.Model):
         ondelete="set null",
         index=True,
     )
+    teim_unit_ref = fields.Char(
+        related="teim_elevator_project_id.unit_summary",
+        string="Lift Units",
+        store=True,
+    )
     teim_installation_group = fields.Selection(
         selection=[
             ("site", "Site preparation"),
             ("mechanical", "Mechanical Installation"),
             ("electrical", "Electrical Installation"),
-            ("inspection", "Overall Inspection"),
+            ("inspection", "SIAS"),
         ],
         string="Installation Phase",
     )
@@ -38,7 +43,9 @@ class ProjectProject(models.Model):
                 ])
 
     def action_view_tasks(self):
-        self.mapped("teim_elevator_project_id")._teim_lock_unpaid_phases()
+        elevators = self.mapped("teim_elevator_project_id")
+        elevators._teim_ensure_missing_installation_tasks()
+        elevators._teim_lock_unpaid_phases()
         return super().action_view_tasks()
 
     def action_view_teim_documents(self):

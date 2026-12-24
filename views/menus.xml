@@ -45,11 +45,25 @@
               sequence="80"
               groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
 
+    <menuitem id="menu_teim_contract_extension"
+              name="Contract Extensions"
+              parent="menu_teim_root"
+              action="teim_contract_extension_action"
+              sequence="85"
+              groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
+
     <menuitem id="menu_teim_maintenance"
-              name="Maintenance"
+              name="Service Requests"
               parent="menu_teim_root"
               action="teim_service_request_action"
               sequence="90"
+              groups="teim.teim_group_technician,teim.teim_group_engineer,teim.teim_group_senior_inspector,teim.teim_group_pm,teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_spare_request"
+              name="Spare Part Requests"
+              parent="menu_teim_root"
+              action="teim_spare_request_action"
+              sequence="91"
               groups="teim.teim_group_technician,teim.teim_group_engineer,teim.teim_group_senior_inspector,teim.teim_group_pm,teim.teim_group_manager"/>
 
     <menuitem id="menu_teim_reports"
@@ -57,19 +71,19 @@
               parent="menu_teim_root"
               sequence="100"/>
 
-    <menuitem id="menu_teim_profitability"
-              name="Profitability"
-              parent="menu_teim_reports"
-              action="teim_profitability_action"
-              sequence="10"
-              groups="teim.teim_group_manager"/>
-
     <menuitem id="menu_teim_project_costs"
               name="Project Costs"
               parent="menu_teim_reports"
               action="teim_project_cost_action"
               sequence="20"
               groups="teim.teim_group_manager"/>
+
+    <menuitem id="menu_teim_crm_activity_report"
+              name="CRM Activities"
+              parent="menu_teim_reports"
+              action="teim_crm_activity_action"
+              sequence="10"
+              groups="teim.teim_group_sales,teim.teim_group_manager"/>
 
     <menuitem id="menu_teim_maintenance_report"
               name="Maintenance Report"
@@ -89,6 +103,12 @@
               parent="menu_teim_configuration"
               action="teim_settings_action"
               sequence="1"/>
+
+    <menuitem id="menu_teim_cost_breakdown_defaults"
+              name="Cost Breakdown Defaults"
+              parent="menu_teim_configuration"
+              action="teim_cost_settings_action"
+              sequence="2"/>
 
     <menuitem id="menu_teim_elevator_types"
               name="Elevator Types"

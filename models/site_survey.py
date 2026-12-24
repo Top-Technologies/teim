@@ -22,6 +22,12 @@ class TeimSiteSurvey(models.Model):
         ondelete="cascade",
         index=True,
     )
+    unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
+        ondelete="cascade",
+        index=True,
+    )
     partner_id = fields.Many2one(
         related="elevator_project_id.partner_id",
         store=True,
@@ -75,9 +81,9 @@ class TeimSiteSurvey(models.Model):
 
     _sql_constraints = [
         (
-            "elevator_project_uniq",
-            "unique(elevator_project_id)",
-            "Only one site survey is allowed per elevator project.",
+            "elevator_unit_uniq",
+            "unique(unit_id)",
+            "Only one site survey is allowed per lift unit.",
         ),
     ]
 
@@ -86,9 +92,20 @@ class TeimSiteSurvey(models.Model):
         for vals in vals_list:
             if vals.get("name", "New") == "New":
                 vals["name"] = self.env["ir.sequence"].next_by_code("teim.site.survey") or "New"
+        for vals in vals_list:
+            if not vals.get("unit_id") and vals.get("elevator_project_id"):
+                project = self.env["teim.elevator.project"].browse(vals["elevator_project_id"])
+                if project.current_unit_id:
+                    vals["unit_id"] = project.current_unit_id.id
         surveys = super().create(vals_list)
         for survey in surveys:
-            survey.elevator_project_id.survey_id = survey.id
+            if survey.unit_id:
+                survey.unit_id.survey_id = survey.id
+            if (
+                not survey.elevator_project_id.current_unit_id
+                or survey.elevator_project_id.current_unit_id == survey.unit_id
+            ):
+                survey.elevator_project_id.survey_id = survey.id
         return surveys
 
     def action_submit(self):
@@ -106,9 +123,13 @@ class TeimSiteSurvey(models.Model):
                 "pm_approver_id": self.env.user.id,
             })
             project = survey.elevator_project_id
-            if not project.technical_design_id:
+            unit = survey.unit_id or project.current_unit_id
+            if unit and project.current_unit_id != unit:
+                project.current_unit_id = unit
+            if not (unit.technical_design_id if unit else project.technical_design_id):
                 self.env["teim.technical.design"].create({
                     "elevator_project_id": project.id,
+                    "unit_id": unit.id if unit else False,
                 })
 
     def action_reject(self):

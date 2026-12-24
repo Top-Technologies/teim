@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_contract_extension_list" model="ir.ui.view">
+        <field name="name">teim.contract.extension.list</field>
+        <field name="model">teim.contract.extension</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="agreement_id"/>
+                <field name="partner_id"/>
+                <field name="brand_id"/>
+                <field name="extra_months"/>
+                <field name="previous_end_date"/>
+                <field name="new_end_date"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'confirmed'"
+                       decoration-info="state == 'draft'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_contract_extension_form" model="ir.ui.view">
+        <field name="name">teim.contract.extension.form</field>
+        <field name="model">teim.contract.extension</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm" type="object" string="Confirm Extension"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name" readonly="1"/>
+                            <field name="agreement_id" readonly="state != 'draft'"/>
+                            <field name="elevator_project_id"/>
+                            <field name="partner_id" readonly="state != 'draft'"/>
+                            <field name="brand_id" readonly="state != 'draft'"/>
+                        </group>
+                        <group>
+                            <field name="extra_months" readonly="state != 'draft'"/>
+                            <field name="previous_end_date"/>
+                            <field name="new_end_date"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_contract_extension_action" model="ir.actions.act_window">
+        <field name="name">Contract Extensions</field>
+        <field name="res_model">teim.contract.extension</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+</odoo>

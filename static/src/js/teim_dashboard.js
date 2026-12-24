@@ -15,7 +15,13 @@ const ROLES = {
     user: "Operations",
 };
 
-const STAGE_COLORS = ["#dee2e6", "#adb5bd", "#714B67", "#017e84", "#0b5ed7", "#198754", "#6f42c1"];
+const STAGE_COLOR_MAP = {
+    installation: "#3d5a80",
+    testing: "#c47b2b",
+    handover: "#714B67",
+    warranty: "#0c7a72",
+};
+const STAGE_COLORS = ["#3d5a80", "#c47b2b", "#714B67", "#0c7a72", "#017e84", "#198754", "#6f42c1"];
 const SCHEDULE_COLORS = {
     delayed: "#dc3545",
     on_time: "#198754",
@@ -29,6 +35,14 @@ const INK = "#212529";
 const MUTED = "#6c757d";
 const GRID = "#e9ecef";
 
+const DATE_PRESETS = [
+    { key: "1m", label: "1M", months: 1 },
+    { key: "3m", label: "3M", months: 3 },
+    { key: "6m", label: "6M", months: 6 },
+    { key: "ytd", label: "YTD", ytd: true },
+    { key: "1y", label: "1Y", months: 12 },
+];
+
 export class TeimDashboard extends Component {
     static template = "teim.TeimDashboard";
 
@@ -40,6 +54,12 @@ export class TeimDashboard extends Component {
         this.scheduleRef = useRef("scheduleChart");
         this.trendRef = useRef("trendChart");
         this.serviceRef = useRef("serviceChart");
+        this.serviceTypeRef = useRef("serviceTypeChart");
+        this.installationRef = useRef("installationChart");
+        this.expiryRef = useRef("expiryChart");
+        this.attentionRef = useRef("attentionChart");
+        this.financeRef = useRef("financeChart");
+        this.managerRef = useRef("managerChart");
         this.charts = {};
         this.state = useState({
             loading: true,
@@ -50,8 +70,10 @@ export class TeimDashboard extends Component {
             projectsLoading: false,
             dateFrom: "",
             dateTo: "",
+            datePreset: "6m",
             companyId: "",
             projectSearch: "",
+            projectStage: "",
             projectOrder: "create_date desc",
             chartToken: 0,
         });
@@ -81,6 +103,24 @@ export class TeimDashboard extends Component {
         return ROLES[this.state.data?.meta.role] || ROLES.user;
     }
 
+    get datePresets() {
+        return DATE_PRESETS;
+    }
+
+    sortIcon(key) {
+        if (this.state.projectOrder === key) {
+            return "fa-sort-asc";
+        }
+        if (this.state.projectOrder === `${key} desc`) {
+            return "fa-sort-desc";
+        }
+        return "fa-sort";
+    }
+
+    isSorted(key) {
+        return this.state.projectOrder === key || this.state.projectOrder === `${key} desc`;
+    }
+
     get projectPage() {
         const { offset, limit, total } = this.state.projects;
         if (!total) {
@@ -108,6 +148,8 @@ export class TeimDashboard extends Component {
 
     normalizeDashboard(data) {
         data.schedule = Array.isArray(data.schedule) ? data.schedule : [];
+        data.units = data.units || { total: 0, multi_unit_projects: 0, stages: [] };
+        data.units.stages = Array.isArray(data.units.stages) ? data.units.stages : [];
         if (data.service) {
             data.service.by_state = Array.isArray(data.service.by_state) ? data.service.by_state : [];
             data.service.requests = Array.isArray(data.service.requests) ? data.service.requests : [];
@@ -162,6 +204,39 @@ export class TeimDashboard extends Component {
         return (this.state.data?.service?.by_state || []).some((row) => row.count > 0);
     }
 
+    hasServiceTypeChart() {
+        return (this.state.data?.service?.by_type || []).some((row) => row.count > 0);
+    }
+
+    hasInstallationChart() {
+        return (this.state.data?.installation?.groups || []).some((g) => g.total > 0);
+    }
+
+    hasExpiryChart() {
+        const m = this.state.data?.maintenance;
+        if (!m) {
+            return false;
+        }
+        return (m.warranty_expiring || []).some((w) => w.count > 0)
+            || (m.contract_expiring || []).some((w) => w.count > 0);
+    }
+
+    hasAttentionChart() {
+        return (this.state.data?.attention || []).length > 0;
+    }
+
+    hasFinanceChart() {
+        const f = this.state.data?.finance;
+        if (!f) {
+            return false;
+        }
+        return Boolean(f.contract_raw || f.invoiced_raw || f.cost_raw || f.profit_raw);
+    }
+
+    hasManagerChart() {
+        return (this.state.data?.finance?.managers || []).length > 0;
+    }
+
     async load(initial = false) {
         if (initial || !this.state.data) {
             this.state.loading = true;
@@ -204,7 +279,13 @@ export class TeimDashboard extends Component {
             offset,
             limit: 8,
             company_id: this.state.companyId ? parseInt(this.state.companyId, 10) : false,
+            stage: this.state.projectStage || false,
         });
+    }
+
+    async filterProjectStage(stage) {
+        this.state.projectStage = stage || "";
+        await this.reloadProjects(0);
     }
 
     async reloadProjects(offset = 0) {
@@ -218,7 +299,31 @@ export class TeimDashboard extends Component {
     }
 
     async applyFilters() {
+        this.state.datePreset = "";
         await this.load(false);
+    }
+
+    async applyDatePreset(preset) {
+        const todayStr = this.state.data?.meta?.today;
+        const base = todayStr ? new Date(`${todayStr}T00:00:00`) : new Date();
+        const toDate = new Date(base.getTime());
+        let fromDate;
+        if (preset.ytd) {
+            fromDate = new Date(toDate.getFullYear(), 0, 1);
+        } else {
+            fromDate = new Date(toDate.getFullYear(), toDate.getMonth() - preset.months, toDate.getDate());
+        }
+        const pad = (n) => String(n).padStart(2, "0");
+        const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        this.state.dateFrom = fmt(fromDate);
+        this.state.dateTo = fmt(toDate);
+        this.state.datePreset = preset.key;
+        await this.load(false);
+    }
+
+    async clearProjectSearch() {
+        this.state.projectSearch = "";
+        await this.reloadProjects(0);
     }
 
     onSearchKeydown(event) {
@@ -387,7 +492,13 @@ export class TeimDashboard extends Component {
         this.renderStatus(Chart);
         this.renderSchedule(Chart);
         this.renderTrend(Chart);
+        this.renderInstallation(Chart);
+        this.renderAttention(Chart);
+        this.renderExpiry(Chart);
         this.renderService(Chart);
+        this.renderServiceType(Chart);
+        this.renderFinance(Chart);
+        this.renderManagers(Chart);
     }
 
     renderStatus(Chart) {
@@ -402,10 +513,10 @@ export class TeimDashboard extends Component {
                 labels: stages.map((stage) => stage.label),
                 datasets: [{
                     data: stages.map((stage) => stage.count),
-                    backgroundColor: STAGE_COLORS,
+                    backgroundColor: stages.map((stage, idx) => STAGE_COLOR_MAP[stage.key] || STAGE_COLORS[idx % STAGE_COLORS.length]),
                     borderWidth: 2,
                     borderColor: "#fff",
-                    hoverOffset: 4,
+                    hoverOffset: 6,
                 }],
             },
             options: {
@@ -461,10 +572,11 @@ export class TeimDashboard extends Component {
             label: "Projects created",
             data: trends.created,
             borderColor: TEAL,
-            backgroundColor: "rgba(15, 118, 110, 0.12)",
+            backgroundColor: "rgba(113, 75, 103, 0.12)",
             fill: true,
             tension: 0.35,
             pointRadius: 3,
+            pointHoverRadius: 5,
             pointBackgroundColor: TEAL,
         }];
         if (trends.completion_available) {
@@ -472,10 +584,11 @@ export class TeimDashboard extends Component {
                 label: trends.completion_label,
                 data: trends.completed,
                 borderColor: BLUE,
-                backgroundColor: "rgba(3, 105, 161, 0.08)",
+                backgroundColor: "rgba(1, 126, 132, 0.08)",
                 fill: false,
                 tension: 0.35,
                 pointRadius: 3,
+                pointHoverRadius: 5,
                 pointBackgroundColor: BLUE,
             });
         }
@@ -527,6 +640,270 @@ export class TeimDashboard extends Component {
                     x: {
                         beginAtZero: true,
                         ticks: { color: MUTED, precision: 0 },
+                        grid: { color: GRID },
+                    },
+                    y: { ticks: { color: INK }, grid: { display: false } },
+                },
+            },
+        });
+    }
+
+    renderInstallation(Chart) {
+        const canvas = this.installationRef.el;
+        if (!canvas || !this.hasInstallationChart()) {
+            return;
+        }
+        const groups = this.state.data.installation.groups;
+        this.charts.installation = new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: groups.map((g) => g.label),
+                datasets: [
+                    {
+                        label: "Done",
+                        data: groups.map((g) => g.completed || 0),
+                        backgroundColor: "#0c7a72",
+                        borderRadius: 4,
+                        maxBarThickness: 22,
+                    },
+                    {
+                        label: "Pending",
+                        data: groups.map((g) => g.pending || 0),
+                        backgroundColor: "#adb5bd",
+                        borderRadius: 4,
+                        maxBarThickness: 22,
+                    },
+                    {
+                        label: "Blocked",
+                        data: groups.map((g) => g.attention || 0),
+                        backgroundColor: "#dc3545",
+                        borderRadius: 4,
+                        maxBarThickness: 22,
+                    },
+                ],
+            },
+            options: {
+                ...this.baseOptions((_event, elements) => {
+                    if (!elements.length) {
+                        return;
+                    }
+                    this.openInstall(groups[elements[0].index]);
+                }),
+                indexAxis: "y",
+                scales: {
+                    x: {
+                        stacked: true,
+                        beginAtZero: true,
+                        ticks: { color: MUTED, precision: 0 },
+                        grid: { color: GRID },
+                    },
+                    y: {
+                        stacked: true,
+                        ticks: { color: INK },
+                        grid: { display: false },
+                    },
+                },
+            },
+        });
+    }
+
+    renderAttention(Chart) {
+        const canvas = this.attentionRef.el;
+        if (!canvas || !this.hasAttentionChart()) {
+            return;
+        }
+        const items = this.state.data.attention;
+        const overdue = items.filter((i) => i.overdue).length;
+        const pending = items.length - overdue;
+        this.charts.attention = new Chart(canvas, {
+            type: "doughnut",
+            data: {
+                labels: ["Overdue", "Awaiting Action"],
+                datasets: [{
+                    data: [overdue, pending],
+                    backgroundColor: ["#dc3545", "#c47b2b"],
+                    borderWidth: 2,
+                    borderColor: "#fff",
+                    hoverOffset: 4,
+                }],
+            },
+            options: {
+                ...this.baseOptions(),
+                cutout: "66%",
+                plugins: {
+                    ...this.baseOptions().plugins,
+                    legend: {
+                        position: "right",
+                        labels: { color: MUTED, boxWidth: 10, boxHeight: 10, padding: 12 },
+                    },
+                },
+            },
+        });
+    }
+
+    renderExpiry(Chart) {
+        const canvas = this.expiryRef.el;
+        if (!canvas || !this.hasExpiryChart()) {
+            return;
+        }
+        const m = this.state.data.maintenance;
+        const warranty = m.warranty_expiring || [];
+        const contract = m.contract_expiring || [];
+        const labels = ["30 days", "60 days", "90 days"];
+        this.charts.expiry = new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: "Warranty ending",
+                        data: [0, 1, 2].map((i) => warranty[i]?.count || 0),
+                        backgroundColor: TEAL,
+                        borderRadius: 6,
+                        maxBarThickness: 28,
+                    },
+                    {
+                        label: "Contract ending",
+                        data: [0, 1, 2].map((i) => contract[i]?.count || 0),
+                        backgroundColor: "#c47b2b",
+                        borderRadius: 6,
+                        maxBarThickness: 28,
+                    },
+                ],
+            },
+            options: {
+                ...this.baseOptions((_event, elements) => {
+                    if (!elements.length) {
+                        return;
+                    }
+                    const { datasetIndex, index } = elements[0];
+                    const win = datasetIndex === 0 ? warranty[index] : contract[index];
+                    if (win) {
+                        this.openMaintenanceWindow(win);
+                    }
+                }),
+                scales: {
+                    x: { ticks: { color: INK }, grid: { display: false } },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: MUTED, precision: 0 },
+                        grid: { color: GRID },
+                    },
+                },
+            },
+        });
+    }
+
+    renderServiceType(Chart) {
+        const canvas = this.serviceTypeRef.el;
+        if (!canvas || !this.hasServiceTypeChart()) {
+            return;
+        }
+        const rows = this.state.data.service.by_type;
+        const palette = ["#3d5a80", "#017e84", "#c47b2b", "#714B67", "#0c7a72", "#6f42c1"];
+        this.charts.serviceType = new Chart(canvas, {
+            type: "doughnut",
+            data: {
+                labels: rows.map((row) => row.label),
+                datasets: [{
+                    data: rows.map((row) => row.count),
+                    backgroundColor: rows.map((_r, idx) => palette[idx % palette.length]),
+                    borderWidth: 2,
+                    borderColor: "#fff",
+                    hoverOffset: 5,
+                }],
+            },
+            options: {
+                ...this.baseOptions((_event, elements) => {
+                    if (!elements.length) {
+                        return;
+                    }
+                    const row = rows[elements[0].index];
+                    this.openList(row.model, row.domain, row.label);
+                }),
+                cutout: "64%",
+            },
+        });
+    }
+
+    renderFinance(Chart) {
+        const canvas = this.financeRef.el;
+        if (!canvas || !this.hasFinanceChart()) {
+            return;
+        }
+        const f = this.state.data.finance;
+        this.charts.finance = new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: ["Contract", "Invoiced", "Total Cost", "Materials", "Labor", "Profit"],
+                datasets: [{
+                    label: f.currency || "Amount",
+                    data: [
+                        f.contract_raw || 0,
+                        f.invoiced_raw || 0,
+                        f.cost_raw || 0,
+                        f.material_raw || 0,
+                        f.labor_raw || 0,
+                        f.profit_raw || 0,
+                    ],
+                    backgroundColor: [
+                        "#3d5a80",
+                        "#017e84",
+                        "#c47b2b",
+                        "#4e95da",
+                        "#714B67",
+                        (f.profit_raw || 0) >= 0 ? "#0c7a72" : "#b42318",
+                    ],
+                    borderRadius: 6,
+                    maxBarThickness: 36,
+                }],
+            },
+            options: {
+                ...this.baseOptions(),
+                plugins: {
+                    ...this.baseOptions().plugins,
+                    legend: { display: false },
+                },
+                scales: {
+                    x: { ticks: { color: INK }, grid: { display: false } },
+                    y: {
+                        ticks: { color: MUTED },
+                        grid: { color: GRID },
+                    },
+                },
+            },
+        });
+    }
+
+    renderManagers(Chart) {
+        const canvas = this.managerRef.el;
+        if (!canvas || !this.hasManagerChart()) {
+            return;
+        }
+        const managers = this.state.data.finance.managers;
+        this.charts.managers = new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: managers.map((m) => m.name),
+                datasets: [{
+                    label: "On-time handover %",
+                    data: managers.map((m) => m.on_time_rate || 0),
+                    backgroundColor: BLUE,
+                    borderRadius: 6,
+                    maxBarThickness: 22,
+                }],
+            },
+            options: {
+                ...this.baseOptions(),
+                indexAxis: "y",
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: {
+                            color: MUTED,
+                            callback: (val) => `${val}%`,
+                        },
                         grid: { color: GRID },
                     },
                     y: { ticks: { color: INK }, grid: { display: false } },

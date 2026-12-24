@@ -1,3 +1,5 @@
+from dateutil.relativedelta import relativedelta
+
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
@@ -22,6 +24,14 @@ class TeimHandover(models.Model):
         ondelete="cascade",
         index=True,
     )
+    unit_id = fields.Many2one(
+        comodel_name="teim.elevator.unit",
+        string="Lift Unit",
+        required=True,
+        ondelete="cascade",
+        index=True,
+        domain="[('project_id', '=', elevator_project_id)]",
+    )
     partner_id = fields.Many2one(
         related="elevator_project_id.partner_id",
         store=True,
@@ -39,13 +49,14 @@ class TeimHandover(models.Model):
     )
     handover_date = fields.Date(string="Handover Date", tracking=True)
     handover_certificate = fields.Binary(string="Handover Certificate")
+    handover_certificate_filename = fields.Char(string="Handover Certificate Filename")
     as_built_docs = fields.Binary(string="As-Built Documents")
     manuals = fields.Binary(string="Manuals")
     warranty_certificate = fields.Binary(string="Warranty Certificate")
     maintenance_instructions = fields.Binary(string="Maintenance Instructions")
     spare_parts_list = fields.Text(string="Spare Parts List")
     training_record = fields.Binary(string="Training Record")
-    customer_acceptance_signature = fields.Binary(string="Customer Acceptance Signature")
+    customer_acceptance_signature = fields.Binary(string="Project Closure Signature")
     sign_request_id = fields.Many2one("sign.request", string="Sign Request", copy=False)
     notes = fields.Text(string="Notes")
     company_id = fields.Many2one(
@@ -54,39 +65,86 @@ class TeimHandover(models.Model):
         readonly=True,
     )
 
-    _sql_constraints = [
-        (
-            "elevator_project_uniq",
-            "unique(elevator_project_id)",
-            "Only one handover record is allowed per elevator project.",
-        ),
-    ]
+    _unit_uniq = models.Constraint(
+        "UNIQUE(unit_id)",
+        "Only one handover record is allowed per lift unit.",
+    )
+
+    @api.constrains("unit_id")
+    def _check_unique_unit_handover(self):
+        for handover in self:
+            if not handover.unit_id:
+                continue
+            duplicate = self.search([
+                ("unit_id", "=", handover.unit_id.id),
+                ("id", "!=", handover.id),
+            ], limit=1)
+            if duplicate:
+                raise UserError(_("Only one handover record is allowed per lift unit."))
 
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if vals.get("name", "New") == "New":
                 vals["name"] = self.env["ir.sequence"].next_by_code("teim.handover") or "New"
+        for vals in vals_list:
+            if not vals.get("unit_id") and vals.get("elevator_project_id"):
+                project = self.env["teim.elevator.project"].browse(vals["elevator_project_id"])
+                unit = project.current_unit_id or project.unit_ids[:1]
+                if unit:
+                    vals["unit_id"] = unit.id
+            elif vals.get("unit_id") and not vals.get("elevator_project_id"):
+                unit = self.env["teim.elevator.unit"].browse(vals["unit_id"])
+                vals["elevator_project_id"] = unit.project_id.id
+            if vals.get("unit_id") and self.search_count([("unit_id", "=", vals["unit_id"])]):
+                raise UserError(_("Only one handover record is allowed per lift unit."))
         records = super().create(vals_list)
         for rec in records:
-            rec.elevator_project_id.handover_id = rec.id
+            rec.unit_id.handover_id = rec.id
+            if (
+                not rec.elevator_project_id.current_unit_id
+                or rec.elevator_project_id.current_unit_id == rec.unit_id
+            ):
+                rec.elevator_project_id.handover_id = rec.id
         return records
+
+    @api.onchange("elevator_project_id")
+    def _onchange_elevator_project_id(self):
+        if self.elevator_project_id and (
+            not self.unit_id or self.unit_id.project_id != self.elevator_project_id
+        ):
+            self.unit_id = self.elevator_project_id.current_unit_id or self.elevator_project_id.unit_ids[:1]
+
+    @api.onchange("unit_id")
+    def _onchange_unit_id(self):
+        if self.unit_id:
+            self.elevator_project_id = self.unit_id.project_id
+
+    @api.constrains("unit_id", "elevator_project_id")
+    def _check_unit_belongs_to_project(self):
+        for handover in self:
+            if handover.unit_id and handover.unit_id.project_id != handover.elevator_project_id:
+                raise UserError(_("The lift unit must belong to the selected elevator project."))
 
     def action_confirm(self):
         for handover in self:
-            handover.elevator_project_id._teim_require_final_paid()
-            handover.elevator_project_id._teim_require_commissioning_approved()
+            if not handover.unit_id:
+                raise UserError(_("Select the lift unit for this handover."))
+            project = handover.elevator_project_id
+            project._teim_require_final_paid()
+            project._teim_require_commissioning_approved(handover.unit_id)
             missing = handover._teim_missing_handover_requirements()
             if missing:
                 raise UserError(_(
                     "The handover cannot be confirmed until these are set: %s"
                 ) % ", ".join(missing))
             handover._teim_create_document_package()
-            handover._teim_create_delivery_order()
             handover.state = "confirmed"
             if not handover.handover_date:
                 handover.handover_date = fields.Date.context_today(self)
-            project = handover.elevator_project_id
+            handover._teim_apply_unit_warranty()
+            if project.current_unit_id != handover.unit_id:
+                project.current_unit_id = handover.unit_id
             if project.state == "testing":
                 project.with_context(teim_skip_state_guard=True).write({
                     "state": "handover",
@@ -95,23 +153,37 @@ class TeimHandover(models.Model):
                 project.with_context(teim_skip_state_guard=True).write({
                     "state": "warranty",
                 })
+            if project.unit_ids and all(
+                unit.handover_id and unit.handover_id.state == "confirmed"
+                for unit in project.unit_ids
+            ):
+                handover._teim_create_delivery_order()
             project._teim_schedule_next_maintenance()
             reference = handover.sign_request_id.reference if handover.sign_request_id else handover.name
             handover.message_post(
-                body=_("Client signed the handover document %s.") % reference,
+                body=_("Client signed the handover document %(doc)s for %(unit)s.") % {
+                    "doc": reference,
+                    "unit": handover.unit_id.display_name,
+                },
                 subtype_xmlid="mail.mt_note",
             )
+
+    def _teim_apply_unit_warranty(self):
+        self.ensure_one()
+        unit = self.unit_id
+        start = self.handover_date
+        period = unit.warranty_period or self.elevator_project_id.warranty_period or 12
+        unit.write({
+            "handover_id": self.id,
+            "state": "warranty",
+            "warranty_start_date": start,
+            "warranty_end_date": start + relativedelta(months=period) if start else False,
+        })
 
     def _teim_missing_handover_requirements(self):
         self.ensure_one()
         documents = (
             "handover_certificate",
-            "as_built_docs",
-            "manuals",
-            "warranty_certificate",
-            "maintenance_instructions",
-            "spare_parts_list",
-            "training_record",
         )
         missing = []
         for field_name in documents:
@@ -141,8 +213,6 @@ class TeimHandover(models.Model):
             _("Elevator: %s") % project.name,
             _("Customer: %s") % (self.partner_id.name or ""),
         ]
-        if self.spare_parts_list:
-            lines.extend(["", _("Spare parts"), self.spare_parts_list])
         project._teim_file_on_equipment(
             _("Handover package %s.txt") % self.name,
             "\n".join(lines),
@@ -151,11 +221,6 @@ class TeimHandover(models.Model):
         )
         binaries = [
             ("handover_certificate", _("Handover certificate")),
-            ("as_built_docs", _("As-built documents")),
-            ("manuals", _("Manuals")),
-            ("warranty_certificate", _("Warranty certificate")),
-            ("maintenance_instructions", _("Maintenance instructions")),
-            ("training_record", _("Training record")),
         ]
         folder = self.env.ref("teim.document_project_folder", raise_if_not_found=False)
         for field_name, label in binaries:
@@ -191,7 +256,11 @@ class TeimHandover(models.Model):
     def _teim_create_delivery_order(self):
         self.ensure_one()
         existing = self.env["stock.picking"].search([
+            "|",
             ("teim_handover_id", "=", self.id),
+            "&",
+            ("teim_elevator_project_id", "=", self.elevator_project_id.id),
+            ("teim_picking_purpose", "=", "handover"),
         ], limit=1)
         if existing:
             return existing

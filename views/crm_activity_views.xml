@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="teim_crm_activity_list" model="ir.ui.view">
+        <field name="name">teim.crm.activity.list</field>
+        <field name="model">teim.crm.activity</field>
+        <field name="arch" type="xml">
+            <list string="CRM Activities" create="false" edit="false" delete="false">
+                <field name="opportunity_salesperson_id" string="Salesperson"/>
+                <field name="lead_id" string="Opportunity"/>
+                <field name="partner_id"/>
+                <field name="activity_date"/>
+                <field name="activity_type_id"/>
+                <field name="summary"/>
+                <field name="user_id" string="Assigned To"/>
+                <field name="note"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="teim_crm_activity_search" model="ir.ui.view">
+        <field name="name">teim.crm.activity.search</field>
+        <field name="model">teim.crm.activity</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="lead_id"/>
+                <field name="partner_id"/>
+                <field name="opportunity_salesperson_id"/>
+                <field name="user_id"/>
+                <field name="summary"/>
+                <filter name="planned" string="Planned" domain="[('state', '=', 'planned')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <group>
+                    <filter name="group_salesperson" string="Salesperson" context="{'group_by': 'opportunity_salesperson_id'}"/>
+                    <filter name="group_opportunity" string="Opportunity" context="{'group_by': 'lead_id'}"/>
+                    <filter name="group_type" string="Activity Type" context="{'group_by': 'activity_type_id'}"/>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="teim_crm_activity_pivot" model="ir.ui.view">
+        <field name="name">teim.crm.activity.pivot</field>
+        <field name="model">teim.crm.activity</field>
+        <field name="arch" type="xml">
+            <pivot string="CRM Activities">
+                <field name="opportunity_salesperson_id" type="row"/>
+                <field name="lead_id" type="row"/>
+                <field name="activity_type_id" type="col"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="teim_crm_activity_action" model="ir.actions.act_window">
+        <field name="name">CRM Activities</field>
+        <field name="res_model">teim.crm.activity</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="search_view_id" ref="teim_crm_activity_search"/>
+        <field name="context">{'search_default_group_salesperson': 1}</field>
+    </record>
+
+</odoo>
