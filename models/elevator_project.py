@@ -58,8 +58,11 @@ ELECTRICAL_WORK_TEMPLATE_XMLIDS = (
 SECOND_COMMISSIONING_XMLID = "teim.teim_install_task_commissioning"
 HANDOVER_TEMPLATE_XMLID = "teim.teim_install_task_handover"
 
-# Days before the 24-month equipment warranty ends when Sales is alerted.
-WARRANTY_ALERT_DAYS = 30
+# Sales is alerted one month before warranty expiry.
+WARRANTY_ALERT_MONTHS = 1
+# After 25 months of warranty or maintenance with no agreement, the project moves on.
+NO_AGREEMENT_MONTHS = 25
+IN_SERVICE_STATES = ("warranty", "no_agreement")
 
 # Ordered lifecycle states — transitions may only advance one step forward.
 STATE_ORDER = [
@@ -67,6 +70,7 @@ STATE_ORDER = [
     "testing",
     "handover",
     "warranty",
+    "no_agreement",
 ]
 
 # Project fields that belong to the selected lift unit.
@@ -506,10 +510,10 @@ class TeimElevatorProject(models.Model):
         compute="_compute_maintenance_agreement_id",
     )
     warranty_alert_date = fields.Date(
-        string="Month 23 Alert",
+        string="Warranty Alert",
         copy=False,
         readonly=True,
-        help="Set when Sales is notified 30 days before the equipment warranty expires.",
+        help="Set when Sales is notified one month before the warranty expires.",
     )
     state = fields.Selection(
         selection=[
@@ -517,6 +521,7 @@ class TeimElevatorProject(models.Model):
             ("testing", "Testing & Commissioning"),
             ("handover", "Handover"),
             ("warranty", "Warranty / Maintenance"),
+            ("no_agreement", "No Agreement"),
         ],
         string="Status",
         default="installation",
@@ -583,6 +588,12 @@ class TeimElevatorProject(models.Model):
         comodel_name="teim.service.request",
         inverse_name="elevator_project_id",
         string="Service Requests",
+    )
+    monthly_service_task_ids = fields.One2many(
+        comodel_name="project.task",
+        inverse_name="teim_elevator_project_id",
+        string="Monthly Service Tasks",
+        domain=[("teim_is_monthly_service", "=", True)],
     )
     cost_line_ids = fields.One2many(
         comodel_name="teim.project.cost",
@@ -928,7 +939,7 @@ class TeimElevatorProject(models.Model):
             and {"state", "end_of_production_date", "partner_id", "owner_id", "site_name", "location", "model", "serial_no"} & set(vals)
         ):
             for project in self:
-                if project.state == "warranty" or project.maintenance_equipment_id:
+                if project.state in IN_SERVICE_STATES or project.maintenance_equipment_id:
                     project._teim_ensure_maintenance_equipment()
         if not self.env.context.get("teim_skip_visit_schedule") and any(
             key in vals
@@ -1041,42 +1052,42 @@ class TeimElevatorProject(models.Model):
         "handover_id.handover_date",
         "handover_id.state",
         "current_unit_id",
+        "current_unit_id.warranty_start_date",
+        "current_unit_id.warranty_end_date",
+        "unit_ids.warranty_start_date",
+        "unit_ids.warranty_end_date",
     )
     def _compute_warranty_dates(self):
         for project in self:
+            unit = project.current_unit_id or project.unit_ids[:1]
             start = False
-            if project.handover_id and project.handover_id.state == "confirmed":
+            end = False
+            if unit and unit.warranty_start_date:
+                start = unit.warranty_start_date
+                end = unit.warranty_end_date
+            elif project.handover_id and project.handover_id.state == "confirmed":
                 start = project.handover_id.handover_date
-            else:
-                approved = project.commissioning_certificate_ids.filtered(
-                    lambda c: c.state == "approved"
-                    and (
-                        not project.current_unit_id
-                        or not c.unit_id
-                        or c.unit_id == project.current_unit_id
-                    )
-                ).sorted("test_date")
-                if approved:
-                    start = approved[-1].test_date
             project.warranty_start_date = start
-            if start and project.warranty_period:
+            if end:
+                project.warranty_end_date = end
+            elif start and project.warranty_period:
                 project.warranty_end_date = start + relativedelta(
                     months=project.warranty_period
                 )
             else:
                 project.warranty_end_date = False
 
-    @api.depends("warranty_start_date", "end_of_production_date")
+    @api.depends(
+        "current_unit_id.cpsi_five_year_date",
+        "current_unit_id.cpsi_five_year_alert_date",
+        "unit_ids.cpsi_five_year_date",
+        "unit_ids.cpsi_five_year_alert_date",
+    )
     def _compute_cpsi_five_year(self):
         for project in self:
-            start = project.warranty_start_date or project.end_of_production_date
-            if start:
-                due = start + relativedelta(years=5)
-                project.cpsi_five_year_date = due
-                project.cpsi_five_year_alert_date = due - relativedelta(days=WARRANTY_ALERT_DAYS)
-            else:
-                project.cpsi_five_year_date = False
-                project.cpsi_five_year_alert_date = False
+            unit = project.current_unit_id or project.unit_ids[:1]
+            project.cpsi_five_year_date = unit.cpsi_five_year_date if unit else False
+            project.cpsi_five_year_alert_date = unit.cpsi_five_year_alert_date if unit else False
 
     @api.depends("site_name", "partner_id.name", "name")
     def _compute_maintenance_report_name(self):
@@ -1137,21 +1148,34 @@ class TeimElevatorProject(models.Model):
             project.maintenance_agreement_end_date = agreement.end_date if agreement else False
             project.maintenance_agreement_price = agreement.fee if agreement else 0.0
 
+    def _teim_sync_project_cpsi_from_units(self):
+        for project in self:
+            unit = project.current_unit_id or project.unit_ids[:1]
+            if not unit:
+                continue
+            vals = {}
+            if project.next_maintenance_date != unit.next_maintenance_date:
+                vals["next_maintenance_date"] = unit.next_maintenance_date
+            if project.cpsi_status != unit.cpsi_status:
+                vals["cpsi_status"] = unit.cpsi_status
+            if vals:
+                super(TeimElevatorProject, project.with_context(
+                    teim_skip_unit_sync=True,
+                    teim_skip_state_guard=True,
+                    teim_skip_equipment_sync=True,
+                )).write(vals)
+
     def _teim_schedule_next_maintenance(self):
         for project in self:
-            if project.next_maintenance_date or not project.warranty_start_date:
-                continue
-            interval = project.maintenance_interval_months or 12
-            project.next_maintenance_date = project.warranty_start_date + relativedelta(months=interval)
+            project.unit_ids._teim_schedule_next_cpsi()
+            project._teim_sync_project_cpsi_from_units()
 
     def _teim_roll_maintenance_date(self):
-        today = fields.Date.context_today(self)
         for project in self:
-            interval = project.maintenance_interval_months or 12
-            date = project.next_maintenance_date or today
-            while date <= today:
-                date = date + relativedelta(months=interval)
-            project.next_maintenance_date = date
+            unit = project.current_unit_id or project.unit_ids[:1]
+            if unit:
+                unit._teim_roll_cpsi_date()
+            project._teim_sync_project_cpsi_from_units()
 
     @api.model
     def _cron_create_due_maintenance(self):
@@ -1159,43 +1183,51 @@ class TeimElevatorProject(models.Model):
         all_projects = self.search([])
         self.env.add_to_compute(self._fields["under_warranty"], all_projects)
         all_projects.mapped("under_warranty")
-        projects = self.search([("state", "=", "warranty")])
-        projects._teim_schedule_next_maintenance()
-        due = projects.filtered(
-            lambda project: project.next_maintenance_date and project.next_maintenance_date <= today
+        units = self.env["teim.elevator.unit"].search([
+            ("state", "in", IN_SERVICE_STATES),
+            ("project_id.state", "in", IN_SERVICE_STATES),
+        ])
+        units._teim_schedule_next_cpsi()
+        units._teim_mark_cpsi_due()
+        due = units.filtered(
+            lambda unit: unit.next_maintenance_date and unit.next_maintenance_date <= today
         )
         Request = self.env["teim.service.request"]
-        for project in due:
+        for unit in due:
             open_inspection = Request.search([
-                ("elevator_project_id", "=", project.id),
+                ("elevator_project_id", "=", unit.project_id.id),
+                ("unit_id", "=", unit.id),
                 ("request_type", "=", "inspection"),
                 ("state", "!=", "customer_approved"),
             ], limit=1)
             if open_inspection:
                 continue
             request = Request.create({
-                "elevator_project_id": project.id,
+                "elevator_project_id": unit.project_id.id,
+                "unit_id": unit.id,
                 "request_type": "inspection",
-                "description": _("SIAS / CPSI Inspection"),
-                "assigned_user_id": project.user_id.id,
+                "description": _("SIAS / CPSI Inspection for %s") % (unit.unit_ref or unit.display_name),
+                "assigned_user_id": unit.project_id.user_id.id,
             })
             request._create_inspection_work_order()
+        due.mapped("project_id")._teim_sync_project_cpsi_from_units()
 
     @api.model
     def _cron_month23_warranty_alert(self):
-        """Notify Sales and prepare a maintenance quotation 30 days before warranty expiry."""
+        """Notify Sales and prepare a maintenance quotation one month before warranty expiry."""
         today = fields.Date.context_today(self)
-        horizon = today + relativedelta(days=WARRANTY_ALERT_DAYS)
-        projects = self.search([
-            ("state", "=", "warranty"),
-            ("under_maintenance_by_others", "=", False),
+        horizon = today + relativedelta(months=WARRANTY_ALERT_MONTHS)
+        units = self.env["teim.elevator.unit"].search([
+            ("state", "in", IN_SERVICE_STATES),
+            ("project_id.under_maintenance_by_others", "=", False),
             ("warranty_alert_date", "=", False),
-            ("maintenance_equipment_id.warranty_date", "!=", False),
-            ("maintenance_equipment_id.warranty_date", ">=", today),
-            ("maintenance_equipment_id.warranty_date", "<=", horizon),
+            ("warranty_end_date", "!=", False),
+            ("warranty_end_date", ">=", today),
+            ("warranty_end_date", "<=", horizon),
         ])
-        for project in projects:
-            expiry = project.maintenance_equipment_id.warranty_date
+        for unit in units:
+            project = unit.project_id
+            expiry = unit.warranty_end_date
             if (
                 project.maintenance_contract_end_date
                 and project.maintenance_contract_end_date >= expiry
@@ -1203,25 +1235,27 @@ class TeimElevatorProject(models.Model):
                 continue
             if project.maintenance_agreement_id.state == "active":
                 continue
-            project._teim_send_month23_alert(expiry)
+            project._teim_send_month23_alert(expiry, unit=unit)
 
     @api.model
     def _cron_cpsi_five_year_alert(self):
-        """Alert when the 5-year CPSI inspection is 30 days away."""
+        """Alert when a unit 5-year CPSI inspection is one month away."""
         today = fields.Date.context_today(self)
-        projects = self.search([
+        units = self.env["teim.elevator.unit"].search([
             ("cpsi_five_year_alert_sent", "=", False),
             ("cpsi_five_year_alert_date", "!=", False),
             ("cpsi_five_year_alert_date", "<=", today),
             ("cpsi_five_year_date", ">=", today),
         ])
-        for project in projects:
+        for unit in units:
+            project = unit.project_id
             project.message_post(
                 body=_(
-                    "The 5-year CPSI inspection for %(project)s is due on %(date)s."
+                    "The 5-year CPSI inspection for %(unit)s on %(project)s is due on %(date)s."
                 ) % {
+                    "unit": unit.unit_ref or unit.display_name,
                     "project": project.site_name or project.name,
-                    "date": fields.Date.to_string(project.cpsi_five_year_date),
+                    "date": fields.Date.to_string(unit.cpsi_five_year_date),
                 },
                 subtype_xmlid="mail.mt_note",
             )
@@ -1229,13 +1263,41 @@ class TeimElevatorProject(models.Model):
                 "mail.mail_activity_data_todo",
                 summary=_("CPSI 5-year inspection alert"),
                 note=_(
-                    "Schedule the 5-year CPSI inspection due on %s."
-                ) % fields.Date.to_string(project.cpsi_five_year_date),
+                    "Schedule the 5-year CPSI inspection for %(unit)s due on %(date)s."
+                ) % {
+                    "unit": unit.unit_ref or unit.display_name,
+                    "date": fields.Date.to_string(unit.cpsi_five_year_date),
+                },
                 user_id=project.user_id.id or self.env.user.id,
             )
-            project.cpsi_five_year_alert_sent = True
+            unit.cpsi_five_year_alert_sent = True
+            if project.current_unit_id == unit:
+                project.cpsi_five_year_alert_sent = True
 
-    def _teim_send_month23_alert(self, expiry):
+    @api.model
+    def _cron_move_no_agreement(self):
+        """Move projects past 25 months of warranty or maintenance with no agreement."""
+        today = fields.Date.context_today(self)
+        projects = self.search([("state", "=", "warranty")])
+        for project in projects:
+            starts = [date for date in project.unit_ids.mapped("warranty_start_date") if date]
+            start = project.warranty_start_date or (min(starts) if starts else False)
+            if not start:
+                continue
+            if start + relativedelta(months=NO_AGREEMENT_MONTHS) > today:
+                continue
+            if project.maintenance_agreement_id.state == "active":
+                continue
+            project.with_context(teim_skip_state_guard=True).write({"state": "no_agreement"})
+            project.unit_ids.filtered(lambda unit: unit.state == "warranty").write({
+                "state": "no_agreement",
+            })
+            project.message_post(
+                body=_("This elevator has passed 25 months of warranty or maintenance with no agreement."),
+                subtype_xmlid="mail.mt_note",
+            )
+
+    def _teim_send_month23_alert(self, expiry, unit=None):
         self.ensure_one()
         salesperson = self._teim_warranty_salesperson()
         lead = self._teim_ensure_warranty_lead(salesperson)
@@ -1244,6 +1306,7 @@ class TeimElevatorProject(models.Model):
             agreement = self.env["teim.maintenance.agreement"].create({
                 "elevator_project_id": self.id,
             })
+        unit = unit or self.current_unit_id or self.unit_ids[:1]
         if not agreement.sale_order_id:
             agreement._teim_create_sale_order(start=expiry)
         order = agreement.sale_order_id
@@ -1255,12 +1318,16 @@ class TeimElevatorProject(models.Model):
         if order_vals:
             order.with_context(teim_skip_subscription_gate=True).write(order_vals)
         note = _(
-            "Warranty on %(project)s expires on %(date)s. "
+            "Warranty on %(project)s%(unit)s expires on %(date)s. "
+            "VTS Reference number: %(reference)s. Commission No: %(commission)s. "
             "Maintenance agreement %(agreement)s and quotation %(quotation)s are ready. "
             "Set the monthly fee per unit and send the quotation."
         ) % {
             "project": self.site_name or self.name,
+            "unit": (" / %s" % unit.unit_ref) if unit else "",
             "date": fields.Date.to_string(expiry),
+            "reference": (unit.reference_number if unit else self.reference_number) or "",
+            "commission": (unit.commission_no if unit else self.commission_no) or "",
             "agreement": agreement.name,
             "quotation": order.name,
         }
@@ -1270,11 +1337,14 @@ class TeimElevatorProject(models.Model):
             lead.activity_schedule(
                 "mail.mail_activity_data_todo",
                 date_deadline=expiry,
-                summary=_("Month 23 Alert"),
+                summary=_("Warranty Alert"),
                 note=note,
                 user_id=activity_user.id,
             )
-        self.warranty_alert_date = fields.Date.context_today(self)
+        today = fields.Date.context_today(self)
+        self.warranty_alert_date = today
+        if unit:
+            unit.warranty_alert_date = today
         self.message_post(
             body=note,
             subtype_xmlid="mail.mt_note",
@@ -1371,7 +1441,7 @@ class TeimElevatorProject(models.Model):
         end = self.maintenance_contract_end_date
         if start and end and start <= today <= end:
             return True
-        return self.state == "warranty"
+        return self.state in IN_SERVICE_STATES
 
     def _teim_visit_is_due(self, today=None):
         self.ensure_one()
@@ -1406,35 +1476,98 @@ class TeimElevatorProject(models.Model):
                 date = date + relativedelta(months=1)
             project.with_context(teim_skip_visit_schedule=True).next_visit_date = date
 
-    def _teim_create_due_visits(self):
+    def _teim_monthly_service_term_dates(self):
+        self.ensure_one()
+        agreement = self.maintenance_agreement_id
+        if agreement and agreement.state == "active" and agreement.duration_months:
+            start = agreement.start_date or self.maintenance_contract_start_date
+            if not start:
+                return []
+            return [start + relativedelta(months=index) for index in range(agreement.duration_months)]
+        return []
+
+    def _teim_monthly_service_project(self):
+        self.ensure_one()
+        Project = self.env["project.project"]
+        project = Project.search([
+            ("is_fsm", "=", True),
+            ("teim_installation_group", "=", False),
+            ("teim_elevator_project_id", "=", False),
+            ("company_id", "=", self.company_id.id),
+        ], limit=1)
+        if project:
+            return project
+        return Project.create({
+            "name": _("Monthly Service"),
+            "is_fsm": True,
+            "company_id": self.company_id.id,
+        })
+
+    def _teim_create_monthly_service_task(self, visit_date):
+        self.ensure_one()
+        Task = self.env["project.task"]
+        existing = Task.search([
+            ("teim_elevator_project_id", "=", self.id),
+            ("teim_is_monthly_service", "=", True),
+            ("teim_monthly_service_date", "=", visit_date),
+        ], limit=1)
+        if existing:
+            return existing
+        territory = self.territory_id
+        technician = territory.technician_id if territory else self.env["hr.employee"]
+        user = technician.user_id
+        fsm_project = self._teim_monthly_service_project()
+        task_vals = {
+            "name": _("Monthly Service: %(project)s (%(date)s)") % {
+                "project": self.site_name or self.name,
+                "date": fields.Date.to_string(visit_date),
+            },
+            "project_id": fsm_project.id,
+            "partner_id": (self.owner_id or self.partner_id).id,
+            "description": _("Monthly service visit for %s") % (self.site_name or self.name),
+            "date_deadline": fields.Datetime.to_datetime(visit_date),
+            "teim_elevator_project_id": self.id,
+            "teim_is_monthly_service": True,
+            "teim_monthly_service_date": visit_date,
+            "teim_responsible_employee_id": technician.id,
+            "teim_planned_date_start": visit_date,
+        }
+        if user:
+            task_vals["user_ids"] = [(6, 0, [user.id])]
+        task = Task.with_context(
+            teim_skip_qc_gate=True,
+            teim_allow_payment_lock=True,
+            teim_territory_assignment=True,
+        ).create(task_vals)
+        task._teim_create_monthly_service_checklist()
+        return task
+
+    def _teim_create_monthly_service_tasks(self):
         today = fields.Date.context_today(self)
-        Request = self.env["teim.service.request"]
-        for project in self.filtered(lambda item: item._teim_visit_is_due(today)):
-            open_visit = Request.search([
-                ("elevator_project_id", "=", project.id),
-                ("request_type", "=", "maintenance"),
-                ("state", "not in", ("completed", "customer_approved")),
-            ], limit=1)
-            if open_visit:
+        for project in self:
+            if project.under_maintenance_by_others:
                 continue
-            territory = project.territory_id
-            technician = territory.technician_id
-            request = Request.create({
-                "elevator_project_id": project.id,
-                "request_type": "maintenance",
-                "description": _("Monthly maintenance visit for %s") % (
-                    project.site_name or project.name
-                ),
-                "territory_id": territory.id,
-                "technician_id": technician.id,
-                "assigned_user_id": technician.user_id.id if technician.user_id else False,
-            })
-            request._create_maintenance_work_order()
-            project._teim_roll_visit_date()
+            term_dates = project._teim_monthly_service_term_dates()
+            if term_dates:
+                for visit_date in term_dates:
+                    project._teim_create_monthly_service_task(visit_date)
+                future = [visit_date for visit_date in term_dates if visit_date >= today]
+                project.with_context(teim_skip_visit_schedule=True).next_visit_date = (
+                    future[0] if future else False
+                )
+                continue
+            if project._teim_visit_is_due(today):
+                project._teim_create_monthly_service_task(project.next_visit_date or today)
+                project._teim_roll_visit_date()
+
+    def _teim_create_due_visits(self):
+        self._teim_create_monthly_service_tasks()
 
     @api.model
     def _cron_create_monthly_visits(self):
-        self.search([("territory_id", "!=", False)])._teim_schedule_next_visit()
+        projects = self.search([("territory_id", "!=", False)])
+        projects._teim_schedule_next_visit()
+        projects._teim_create_monthly_service_tasks()
 
     @api.depends("cost_line_ids.amount", "contract_value", "sale_order_id.invoice_ids")
     def _compute_profitability(self):
@@ -2060,7 +2193,7 @@ class TeimElevatorProject(models.Model):
     def _teim_ensure_maintenance_equipment(self):
         """Create the Maintenance equipment once the elevator enters warranty."""
         self.ensure_one()
-        if self.state != "warranty" and not self.maintenance_equipment_id:
+        if self.state not in IN_SERVICE_STATES and not self.maintenance_equipment_id:
             return self.env["maintenance.equipment"]
         Equipment = self.env["maintenance.equipment"].sudo()
         equipment = self.maintenance_equipment_id
@@ -2193,14 +2326,17 @@ class TeimElevatorProject(models.Model):
             "target": "current",
         }
 
-    def _teim_schedule_after_certificate(self):
-        today = fields.Date.context_today(self)
+    def _teim_schedule_after_certificate(self, unit=None):
         for project in self:
-            if not project.next_maintenance_date:
-                interval = project.maintenance_interval_months or 12
-                project.next_maintenance_date = today + relativedelta(months=interval)
-            elif project.next_maintenance_date <= today:
-                project._teim_roll_maintenance_date()
+            target = unit or project.current_unit_id or project.unit_ids[:1]
+            if not target:
+                continue
+            if not target.next_maintenance_date:
+                target._teim_schedule_next_cpsi()
+            elif target.next_maintenance_date <= fields.Date.context_today(self):
+                target._teim_roll_cpsi_date()
+            target.cpsi_status = "passed"
+            project._teim_sync_project_cpsi_from_units()
 
     def _teim_recompute_invoiced_revenue(self):
         self.invalidate_recordset(["invoiced_revenue", "actual_profit", "gross_margin"])

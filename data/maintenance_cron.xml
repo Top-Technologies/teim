@@ -29,10 +29,19 @@
             <field name="interval_type">days</field>
         </record>
         <record id="ir_cron_teim_month23_warranty_alert" model="ir.cron">
-            <field name="name">TEIM: month-23 warranty alert</field>
+            <field name="name">TEIM: warranty expiry alert</field>
             <field name="model_id" ref="model_teim_elevator_project"/>
             <field name="state">code</field>
             <field name="code">model._cron_month23_warranty_alert()</field>
+            <field name="user_id" ref="base.user_root"/>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+        </record>
+        <record id="ir_cron_teim_no_agreement" model="ir.cron">
+            <field name="name">TEIM: no agreement after 25 months</field>
+            <field name="model_id" ref="model_teim_elevator_project"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_move_no_agreement()</field>
             <field name="user_id" ref="base.user_root"/>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>

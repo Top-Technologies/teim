@@ -1,12 +1,17 @@
+from dateutil.relativedelta import relativedelta
+
 from odoo import api, fields, models
 from odoo.tools.float_utils import float_compare
 
+WARRANTY_ALERT_MONTHS = 1
+NO_AGREEMENT_MONTHS = 25
 
 UNIT_STATE_SELECTION = [
     ("installation", "Installation"),
     ("testing", "Testing & Commissioning"),
     ("handover", "Handover"),
     ("warranty", "Warranty / Maintenance"),
+    ("no_agreement", "No Agreement"),
 ]
 
 
@@ -132,16 +137,77 @@ class TeimElevatorUnit(models.Model):
         default=12,
     )
     next_maintenance_date = fields.Date(string="Next CPSI Date", copy=False)
+    cpsi_five_year_date = fields.Date(
+        string="CPSI 5 Year Date",
+        compute="_compute_cpsi_five_year",
+        store=True,
+    )
+    cpsi_five_year_alert_date = fields.Date(
+        string="CPSI 5 Year Alert",
+        compute="_compute_cpsi_five_year",
+        store=True,
+    )
     cpsi_five_year_alert_sent = fields.Boolean(string="CPSI 5 Year Alert Sent", copy=False)
-    warranty_alert_date = fields.Date(string="Month 23 Alert", copy=False, readonly=True)
+    warranty_alert_date = fields.Date(string="Warranty Alert", copy=False, readonly=True)
 
-    _sql_constraints = [
-        (
-            "project_unit_index_uniq",
-            "unique(project_id, unit_index)",
-            "Each lift unit number can appear only once on a project.",
-        ),
-    ]
+    _project_unit_index_uniq = models.Constraint(
+        "UNIQUE(project_id, unit_index)",
+        "Each lift unit number can appear only once on a project.",
+    )
+
+    def _teim_handover_start(self):
+        self.ensure_one()
+        handover = self.handover_id
+        if handover and handover.state == "confirmed" and handover.handover_date:
+            return handover.handover_date
+        return False
+
+    @api.depends(
+        "handover_id.handover_date",
+        "handover_id.state",
+        "warranty_start_date",
+    )
+    def _compute_cpsi_five_year(self):
+        for unit in self:
+            start = unit._teim_handover_start()
+            if start:
+                due = start + relativedelta(years=5)
+                unit.cpsi_five_year_date = due
+                unit.cpsi_five_year_alert_date = due - relativedelta(months=WARRANTY_ALERT_MONTHS)
+            else:
+                unit.cpsi_five_year_date = False
+                unit.cpsi_five_year_alert_date = False
+
+    def _teim_schedule_next_cpsi(self):
+        for unit in self:
+            start = unit._teim_handover_start()
+            if not start:
+                continue
+            interval = unit.maintenance_interval_months or 12
+            vals = {}
+            if not unit.next_maintenance_date:
+                vals["next_maintenance_date"] = start + relativedelta(months=interval)
+            if unit.cpsi_status == "not_started":
+                vals["cpsi_status"] = "valid"
+            if vals:
+                unit.write(vals)
+
+    def _teim_roll_cpsi_date(self):
+        today = fields.Date.context_today(self)
+        for unit in self:
+            interval = unit.maintenance_interval_months or 12
+            date = unit.next_maintenance_date or unit._teim_handover_start() or today
+            while date <= today:
+                date = date + relativedelta(months=interval)
+            unit.next_maintenance_date = date
+            if unit.cpsi_status in ("due", "passed", "failed"):
+                unit.cpsi_status = "valid"
+
+    def _teim_mark_cpsi_due(self):
+        today = fields.Date.context_today(self)
+        for unit in self:
+            if unit.next_maintenance_date and unit.next_maintenance_date <= today:
+                unit.cpsi_status = "due"
 
     @api.constrains("mechanical_advance_percent", "electrical_advance_percent")
     def _check_advance_percents(self):

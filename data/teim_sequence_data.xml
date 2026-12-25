@@ -83,5 +83,13 @@
             <field name="company_id" eval="False"/>
         </record>
 
+        <record id="seq_teim_warranty_extension" model="ir.sequence">
+            <field name="name">Warranty Extension</field>
+            <field name="code">teim.warranty.extension</field>
+            <field name="prefix">WE-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
     </data>
 </odoo>

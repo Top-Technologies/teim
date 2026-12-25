@@ -23,6 +23,9 @@ class TeimSettings(models.Model):
         string="Electrical Advance (%)",
         help="Share of the sales order invoiced before electrical installation. The final invoice is the remainder.",
     )
+    callback_rate_normal = fields.Float(string="Call Back Normal Day Rate")
+    callback_rate_holiday = fields.Float(string="Call Back Holiday Rate")
+    callback_rate_weekend = fields.Float(string="Call Back Weekend Rate")
     project_ids = fields.One2many(
         comodel_name="teim.elevator.project",
         compute="_compute_advance_records",
@@ -131,11 +134,19 @@ class TeimSettings(models.Model):
                 "company_id": self.env.company.id,
             })
         view = self.env.context.get("teim_settings_view")
-        view_xmlid = "teim.teim_cost_settings_form" if view == "cost" else "teim.teim_settings_form"
+        if view == "cost":
+            view_xmlid = "teim.teim_cost_settings_form"
+            action_name = _("Cost Breakdown Defaults")
+        elif view == "callback":
+            view_xmlid = "teim.teim_callback_settings_form"
+            action_name = _("Call Back Rates")
+        else:
+            view_xmlid = "teim.teim_settings_form"
+            action_name = _("Advance Payments")
         view_id = self.env.ref(view_xmlid).id
         return {
             "type": "ir.actions.act_window",
-            "name": _("Cost Breakdown Defaults") if view == "cost" else _("Advance Payments"),
+            "name": action_name,
             "res_model": "teim.settings",
             "view_mode": "form",
             "views": [(view_id, "form")],

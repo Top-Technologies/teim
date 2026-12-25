@@ -36,10 +36,22 @@ class ProjectTask(models.Model):
     )
     teim_service_request_id = fields.Many2one(
         comodel_name="teim.service.request",
-        string="Maintenance Request",
+        string="Service Request",
         copy=False,
         ondelete="set null",
     )
+    teim_is_monthly_service = fields.Boolean(
+        string="Monthly Service",
+        copy=False,
+        index=True,
+    )
+    teim_monthly_service_date = fields.Date(
+        string="Monthly Service Date",
+        copy=False,
+        index=True,
+    )
+    teim_visit_clock_in = fields.Datetime(string="Visit Clock In", copy=False)
+    teim_visit_clock_out = fields.Datetime(string="Visit Clock Out", copy=False)
     teim_request_type = fields.Selection(
         related="teim_service_request_id.request_type",
     )
@@ -55,24 +67,25 @@ class ProjectTask(models.Model):
     teim_visit_line_ids = fields.One2many(
         comodel_name="teim.maintenance.visit.line",
         inverse_name="task_id",
-        string="Maintenance Checklist",
+        string="Monthly Service Checklist",
     )
     teim_territory_id = fields.Many2one(
-        related="teim_service_request_id.territory_id",
+        comodel_name="teim.territory",
+        compute="_compute_teim_visit_assignment",
     )
     teim_technician_id = fields.Many2one(
-        related="teim_service_request_id.technician_id",
+        comodel_name="hr.employee",
+        compute="_compute_teim_visit_assignment",
     )
     teim_team_leader_id = fields.Many2one(
-        related="teim_service_request_id.team_leader_id",
+        comodel_name="hr.employee",
+        compute="_compute_teim_visit_assignment",
     )
     teim_clock_in = fields.Datetime(
-        related="teim_service_request_id.clock_in",
-        readonly=False,
+        compute="_compute_teim_visit_assignment",
     )
     teim_clock_out = fields.Datetime(
-        related="teim_service_request_id.clock_out",
-        readonly=False,
+        compute="_compute_teim_visit_assignment",
     )
     teim_installation_template_id = fields.Many2one(
         comodel_name="teim.installation.task.template",
@@ -582,15 +595,107 @@ class ProjectTask(models.Model):
     def action_teim_cpsi_fail(self):
         self.mapped("teim_service_request_id").action_cpsi_fail()
 
+    @api.depends(
+        "teim_service_request_id.territory_id",
+        "teim_service_request_id.technician_id",
+        "teim_service_request_id.team_leader_id",
+        "teim_service_request_id.clock_in",
+        "teim_service_request_id.clock_out",
+        "teim_elevator_project_id.territory_id",
+        "teim_elevator_project_id.territory_id.technician_id",
+        "teim_elevator_project_id.territory_id.team_leader_id",
+        "teim_is_monthly_service",
+        "teim_visit_clock_in",
+        "teim_visit_clock_out",
+    )
+    def _compute_teim_visit_assignment(self):
+        for task in self:
+            request = task.teim_service_request_id
+            if request:
+                task.teim_territory_id = request.territory_id
+                task.teim_technician_id = request.technician_id
+                task.teim_team_leader_id = request.team_leader_id
+                task.teim_clock_in = request.clock_in
+                task.teim_clock_out = request.clock_out
+                continue
+            territory = task.teim_elevator_project_id.territory_id
+            task.teim_territory_id = territory
+            task.teim_technician_id = territory.technician_id if territory else False
+            task.teim_team_leader_id = territory.team_leader_id if territory else False
+            task.teim_clock_in = task.teim_visit_clock_in
+            task.teim_clock_out = task.teim_visit_clock_out
+
+    def _teim_monthly_service_checklist_names(self):
+        return [
+            _("Machine room cleanliness and ventilation"),
+            _("Traction machine, brake, and lubrication"),
+            _("Controller, safety circuit, and indicators"),
+            _("Car door operation and reversal"),
+            _("Landing doors and interlocks"),
+            _("Leveling and ride quality"),
+            _("Emergency alarm, communication, and lighting"),
+            _("Pit, car top, and guide condition"),
+        ]
+
+    def _teim_create_monthly_service_checklist(self):
+        VisitLine = self.env["teim.maintenance.visit.line"]
+        for task in self.filtered("teim_is_monthly_service"):
+            if task.teim_visit_line_ids:
+                continue
+            VisitLine.create([
+                {
+                    "task_id": task.id,
+                    "name": name,
+                    "sequence": sequence,
+                }
+                for sequence, name in enumerate(task._teim_monthly_service_checklist_names(), start=1)
+            ])
+
     def action_teim_clock_in(self):
-        self.mapped("teim_service_request_id").action_clock_in()
+        monthly = self.filtered("teim_is_monthly_service")
+        monthly._teim_monthly_service_clock_in()
+        (self - monthly).mapped("teim_service_request_id").action_clock_in()
 
     def action_teim_clock_out(self):
-        self.mapped("teim_service_request_id").action_clock_out()
+        monthly = self.filtered("teim_is_monthly_service")
+        monthly._teim_monthly_service_clock_out()
+        (self - monthly).mapped("teim_service_request_id").action_clock_out()
+
+    def _teim_monthly_service_clock_in(self):
+        for task in self:
+            if task.teim_visit_clock_in:
+                raise UserError(_("This monthly service visit is already clocked in."))
+            task._teim_create_monthly_service_checklist()
+            task.with_context(teim_skip_qc_gate=True, teim_allow_payment_lock=True).write({
+                "teim_visit_clock_in": fields.Datetime.now(),
+                "teim_actual_date_start": fields.Date.context_today(self),
+                "state": "01_in_progress",
+            })
+
+    def _teim_monthly_service_clock_out(self):
+        today = fields.Date.context_today(self)
+        for task in self:
+            if not task.teim_visit_clock_in:
+                raise UserError(_("Clock in before clocking out."))
+            if task.teim_visit_clock_out:
+                raise UserError(_("This monthly service visit is already clocked out."))
+            if not task.teim_visit_line_ids or task.teim_visit_line_ids.filtered(lambda line: not line.is_checked):
+                raise UserError(_("Complete the monthly service checklist before clocking out."))
+            task.with_context(teim_skip_qc_gate=True, teim_allow_payment_lock=True).write({
+                "teim_visit_clock_out": fields.Datetime.now(),
+                "fsm_done": True,
+                "state": "1_done",
+                "teim_progress": 100.0,
+                "teim_actual_date_end": today,
+            })
 
     def _teim_uses_pause_reason(self):
         self.ensure_one()
-        return bool(self.teim_elevator_project_id or self.teim_service_request_id)
+        return bool(
+            self.teim_elevator_project_id
+            or self.teim_service_request_id
+            or self.teim_is_monthly_service
+        )
 
     def action_open_teim_pause_timer_wizard(self):
         self.ensure_one()
@@ -632,8 +737,12 @@ class ProjectTask(models.Model):
         return super().action_timer_pause()
 
     def action_timer_start(self):
-        maintenance = self.filtered(lambda task: task.teim_request_type == "maintenance")
+        maintenance = self.filtered(
+            lambda task: task.teim_request_type == "maintenance" or task.teim_is_monthly_service
+        )
         for task in maintenance:
+            if task.teim_is_monthly_service and not task.teim_visit_clock_in:
+                task.action_teim_clock_in()
             request = task.teim_service_request_id
             if request and not request.clock_in:
                 request.action_clock_in()
@@ -657,12 +766,16 @@ class ProjectTask(models.Model):
         return result
 
     def action_fsm_validate(self, stop_running_timers=False):
-        maintenance = self.filtered(lambda task: task.teim_request_type == "maintenance")
+        maintenance = self.filtered(
+            lambda task: task.teim_request_type == "maintenance" or task.teim_is_monthly_service
+        )
         others = self - maintenance
         if others:
             others._teim_check_mechanical_advance()
             others._teim_check_quality_gate()
         for task in maintenance:
+            if task.teim_is_monthly_service and not task.teim_visit_clock_out:
+                task.action_teim_clock_out()
             request = task.teim_service_request_id
             if request and not request.clock_out:
                 request.action_clock_out()

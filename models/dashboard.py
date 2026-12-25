@@ -9,7 +9,9 @@ LIFECYCLE = (
     ("testing", "Testing"),
     ("handover", "Handover"),
     ("warranty", "Warranty"),
+    ("no_agreement", "No Agreement"),
 )
+IN_SERVICE_STATES = ("warranty", "no_agreement")
 CLOSED_SERVICE = ("completed", "customer_approved")
 OPEN_CERT = ("draft", "testing", "failed", "re_test")
 OPEN_PO = ("draft", "sent", "to approve", "purchase")
@@ -506,7 +508,7 @@ class TeimElevatorProjectDashboard(models.Model):
                 buckets["others"] |= project
             elif on_contract:
                 buckets["contract"] |= project
-            elif project.state == "warranty":
+            elif project.state in IN_SERVICE_STATES:
                 buckets["warranty"] |= project
             elif project.state in ("installation", "testing", "handover"):
                 buckets["on_time"] |= project
@@ -805,7 +807,6 @@ class TeimElevatorProjectDashboard(models.Model):
                 ("scheduled", _("Visits Scheduled"), base + [("state", "=", "visit_scheduled")]),
                 ("repair", _("Open Repairs"), open_domain + [("request_type", "in", ("repair", "callback")), ("source_inspection_id", "=", False)]),
                 ("inspection", _("Open Inspections"), open_domain + [("request_type", "=", "inspection")]),
-                ("monthly", _("Monthly Visits"), open_domain + [("request_type", "=", "maintenance")]),
                 ("forced", _("Forced Repairs"), open_domain + [("source_inspection_id", "!=", False)]),
             )
             for key, label, domain in definitions:
@@ -817,8 +818,21 @@ class TeimElevatorProjectDashboard(models.Model):
                     "domain": domain,
                     "title": label,
                 })
+        if self._teim_readable("project.task"):
+            monthly_domain = [
+                ("teim_is_monthly_service", "=", True),
+                ("state", "not in", ("1_done", "1_canceled")),
+            ]
+            cards.append({
+                "key": "monthly",
+                "label": _("Monthly Service"),
+                "value": self.env["project.task"].search_count(monthly_domain),
+                "model": "project.task",
+                "domain": monthly_domain,
+                "title": _("Monthly Service"),
+            })
         cpsi_domain = project_domain + [
-            ("state", "=", "warranty"),
+            ("state", "in", list(IN_SERVICE_STATES)),
             ("next_maintenance_date", "!=", False),
             ("next_maintenance_date", "<=", today),
         ]
@@ -982,7 +996,7 @@ class TeimElevatorProjectDashboard(models.Model):
             ))
         today = fields.Date.context_today(self)
         ended = Project.search(project_domain + [
-            ("state", "=", "warranty"),
+            ("state", "in", list(IN_SERVICE_STATES)),
             ("warranty_end_date", "!=", False),
             ("warranty_end_date", "<", today),
         ], order="warranty_end_date asc", limit=4)
@@ -1001,7 +1015,7 @@ class TeimElevatorProjectDashboard(models.Model):
                 res_id=project.id,
             ))
         due = Project.search(project_domain + [
-            ("state", "=", "warranty"),
+            ("state", "in", list(IN_SERVICE_STATES)),
             ("next_maintenance_date", "!=", False),
             ("next_maintenance_date", "<=", today),
         ], order="next_maintenance_date asc", limit=4)
@@ -1039,7 +1053,7 @@ class TeimElevatorProjectDashboard(models.Model):
                 res_id=project.id,
             ))
         missing_contract = Project.search(project_domain + [
-            ("state", "=", "warranty"),
+            ("state", "in", list(IN_SERVICE_STATES)),
             "|",
             ("maintenance_contract_start_date", "=", False),
             ("maintenance_contract_end_date", "=", False),

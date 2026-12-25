@@ -103,6 +103,16 @@ class TeimMaintenanceAgreement(models.Model):
         store=True,
         readonly=True,
     )
+    reference_number = fields.Char(
+        related="elevator_project_id.reference_number",
+        string="VTS Reference number",
+        readonly=True,
+    )
+    commission_no = fields.Char(
+        related="elevator_project_id.commission_no",
+        string="Commission No",
+        readonly=True,
+    )
     fee = fields.Monetary(
         string="Monthly Fee per Unit",
         currency_field="currency_id",
@@ -683,10 +693,17 @@ class TeimMaintenanceAgreement(models.Model):
                 project_vals["maintenance_contract_end_date"] = end
             if not project.maintenance_start_date:
                 project_vals["maintenance_start_date"] = start
+            if project.state == "no_agreement":
+                project_vals["state"] = "warranty"
             if project_vals:
-                project.write(project_vals)
+                project.with_context(teim_skip_state_guard=True).write(project_vals)
             elif not already_active:
                 project._teim_schedule_next_visit()
+            project._teim_create_monthly_service_tasks()
+            if project.state == "warranty":
+                project.unit_ids.filtered(lambda unit: unit.state == "no_agreement").write({
+                    "state": "warranty",
+                })
             if project.maintenance_equipment_id:
                 project.maintenance_equipment_id._teim_ensure_preventive_schedule()
         if already_active:
