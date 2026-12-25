@@ -1,6 +1,6 @@
 {
     "name": "Tana Elevator Installation Management",
-    "version": "19.0.2.75.32",
+    "version": "19.0.2.75.36",
     "category": "Services/Project",
     "summary": "End-to-end elevator installation lifecycle with per-project profitability",
     "description": """
@@ -79,6 +79,7 @@ Manages elevator projects from installation through warranty:
         "views/teim_settings_views.xml",
         "views/maintenance_agreement_views.xml",
         "views/contract_extension_views.xml",
+        "views/warranty_extension_views.xml",
         "views/site_survey_views.xml",
         "views/technical_design_views.xml",
         "views/elevator_bom_views.xml",

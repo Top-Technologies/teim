@@ -109,6 +109,18 @@
             <field name="domain_force">[('company_id', 'in', company_ids)]</field>
         </record>
 
+        <record id="teim_warranty_extension_company_rule" model="ir.rule">
+            <field name="name">TEIM Warranty Extension: multi-company</field>
+            <field name="model_id" ref="model_teim_warranty_extension"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="teim_service_cost_line_company_rule" model="ir.rule">
+            <field name="name">TEIM Service Cost Line: multi-company</field>
+            <field name="model_id" ref="model_teim_service_cost_line"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
         <record id="teim_equipment_inspector_rule" model="ir.rule">
             <field name="name">TEIM Equipment: senior inspector visibility</field>
             <field name="model_id" ref="maintenance.model_maintenance_equipment"/>

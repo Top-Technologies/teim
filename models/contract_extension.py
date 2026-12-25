@@ -111,6 +111,7 @@ class TeimContractExtension(models.Model):
                 })
             if agreement.elevator_project_id:
                 agreement.elevator_project_id.maintenance_contract_end_date = new_end
+                agreement.elevator_project_id._teim_create_monthly_service_tasks()
             extension.write({
                 "previous_end_date": start,
                 "new_end_date": new_end,

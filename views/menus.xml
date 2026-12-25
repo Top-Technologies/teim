@@ -52,6 +52,13 @@
               sequence="85"
               groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
 
+    <menuitem id="menu_teim_warranty_extension"
+              name="Warranty Extensions"
+              parent="menu_teim_root"
+              action="teim_warranty_extension_action"
+              sequence="86"
+              groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
+
     <menuitem id="menu_teim_maintenance"
               name="Service Requests"
               parent="menu_teim_root"
@@ -59,11 +66,18 @@
               sequence="90"
               groups="teim.teim_group_technician,teim.teim_group_engineer,teim.teim_group_senior_inspector,teim.teim_group_pm,teim.teim_group_manager"/>
 
+    <menuitem id="menu_teim_monthly_maintenance"
+              name="Monthly Service"
+              parent="menu_teim_root"
+              action="teim_monthly_maintenance_action"
+              sequence="91"
+              groups="teim.teim_group_technician,teim.teim_group_engineer,teim.teim_group_senior_inspector,teim.teim_group_pm,teim.teim_group_manager"/>
+
     <menuitem id="menu_teim_spare_request"
               name="Spare Part Requests"
               parent="menu_teim_root"
               action="teim_spare_request_action"
-              sequence="91"
+              sequence="92"
               groups="teim.teim_group_technician,teim.teim_group_engineer,teim.teim_group_senior_inspector,teim.teim_group_pm,teim.teim_group_manager"/>
 
     <menuitem id="menu_teim_reports"
@@ -109,6 +123,12 @@
               parent="menu_teim_configuration"
               action="teim_cost_settings_action"
               sequence="2"/>
+
+    <menuitem id="menu_teim_callback_rates"
+              name="Call Back Rates"
+              parent="menu_teim_configuration"
+              action="teim_callback_settings_action"
+              sequence="3"/>
 
     <menuitem id="menu_teim_elevator_types"
               name="Elevator Types"

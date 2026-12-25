@@ -158,7 +158,8 @@ class TeimHandover(models.Model):
                 for unit in project.unit_ids
             ):
                 handover._teim_create_delivery_order()
-            project._teim_schedule_next_maintenance()
+            handover.unit_id._teim_schedule_next_cpsi()
+            project._teim_sync_project_cpsi_from_units()
             reference = handover.sign_request_id.reference if handover.sign_request_id else handover.name
             handover.message_post(
                 body=_("Client signed the handover document %(doc)s for %(unit)s.") % {
@@ -178,7 +179,12 @@ class TeimHandover(models.Model):
             "state": "warranty",
             "warranty_start_date": start,
             "warranty_end_date": start + relativedelta(months=period) if start else False,
+            "next_maintenance_date": False,
+            "cpsi_status": "not_started",
+            "cpsi_five_year_alert_sent": False,
         })
+        unit._teim_schedule_next_cpsi()
+        unit.project_id._teim_sync_project_cpsi_from_units()
 
     def _teim_missing_handover_requirements(self):
         self.ensure_one()

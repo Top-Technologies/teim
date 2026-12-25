@@ -399,3 +399,15 @@ class SaleOrder(models.Model):
             "view_mode": "list,form",
             "domain": [("sale_order_id", "=", self.id)],
         }
+
+
+class SaleOrderLine(models.Model):
+    _inherit = "sale.order.line"
+
+    teim_service_request_id = fields.Many2one(
+        comodel_name="teim.service.request",
+        string="Service Request",
+        copy=False,
+        index=True,
+        ondelete="set null",
+    )

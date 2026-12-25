@@ -412,6 +412,7 @@
 .o_teim_stage_testing { --stage: #c47b2b; }
 .o_teim_stage_handover { --stage: #714B67; }
 .o_teim_stage_warranty { --stage: #0c7a72; }
+.o_teim_stage_no_agreement { --stage: #b02a37; }
 
 .o_teim_stage_empty {
     .o_teim_stage_count,
@@ -658,6 +659,7 @@
 .o_teim_badge_testing { background: rgba(#017e84, 0.12); color: var(--teim-blue); }
 .o_teim_badge_warranty,
 .o_teim_badge_handover { background: rgba($o-enterprise-color, 0.12); color: var(--teim-teal); }
+.o_teim_badge_no_agreement { background: rgba(#b02a37, 0.12); color: #b02a37; }
 .o_teim_badge + .o_teim_badge { margin-left: 4px; }
 
 .o_teim_table_wrap { overflow-x: auto; }

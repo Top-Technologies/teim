@@ -8,6 +8,8 @@
             <list>
                 <field name="name"/>
                 <field name="elevator_project_id"/>
+                <field name="reference_number"/>
+                <field name="commission_no"/>
                 <field name="partner_id"/>
                 <field name="brand_id"/>
                 <field name="territory_id"/>
@@ -77,6 +79,8 @@
                         <group string="Agreement">
                             <field name="outside_project" invisible="1"/>
                             <field name="elevator_project_id" readonly="state != 'received'"/>
+                            <field name="reference_number" invisible="not elevator_project_id"/>
+                            <field name="commission_no" invisible="not elevator_project_id"/>
                             <field name="partner_id" readonly="not outside_project or state != 'received'" required="outside_project"/>
                             <field name="brand_id" readonly="not outside_project or state != 'received'" required="outside_project"/>
                             <field name="territory_id" readonly="not outside_project"/>

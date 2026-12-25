@@ -14,6 +14,7 @@ from . import elevator_brand
 from . import teim_settings
 from . import maintenance_agreement
 from . import contract_extension
+from . import warranty_extension
 from . import elevator_project
 from . import elevator_unit
 from . import maintenance_equipment

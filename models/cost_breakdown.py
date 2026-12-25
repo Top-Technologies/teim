@@ -243,6 +243,11 @@ class CrmLead(models.Model):
 
     @api.model
     def _teim_default_elevator_model(self):
+        if "teim.elevator.model" not in self.env:
+            return False
+        self.env.cr.execute("SELECT to_regclass('teim_elevator_model')")
+        if not self.env.cr.fetchone()[0]:
+            return self.env["teim.elevator.model"]
         Model = self.env["teim.elevator.model"]
         model = Model.search(
             [("name", "=", "3000AP"), ("brand_id.name", "=", "Schindler")],

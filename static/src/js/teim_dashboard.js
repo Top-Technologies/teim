@@ -20,6 +20,7 @@ const STAGE_COLOR_MAP = {
     testing: "#c47b2b",
     handover: "#714B67",
     warranty: "#0c7a72",
+    no_agreement: "#b02a37",
 };
 const STAGE_COLORS = ["#3d5a80", "#c47b2b", "#714B67", "#0c7a72", "#017e84", "#198754", "#6f42c1"];
 const SCHEDULE_COLORS = {

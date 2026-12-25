@@ -22,7 +22,7 @@
                 <field name="cpsi_status" widget="badge"/>
                 <field name="state" widget="badge"
                        decoration-warning="state == 'installation'"
-                       decoration-success="state in ('handover', 'warranty')"/>
+                       decoration-success="state in ('handover', 'warranty', 'no_agreement')"/>
             </list>
         </field>
     </record>
@@ -55,18 +55,18 @@
                             invisible="state != 'installation'"/>
                     <button name="action_receive_maintenance_agreement" type="object"
                             string="Receive Maintenance Agreement"
-                            invisible="state != 'warranty' or maintenance_agreement_open"
+                            invisible="state not in ('warranty', 'no_agreement') or maintenance_agreement_open"
                             groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
                     <field name="maintenance_agreement_open" invisible="1"/>
                     <button name="action_open_unit_handover" type="object" string="Handover"
                             class="btn-secondary"
-                            invisible="state not in ('testing', 'handover', 'warranty')"/>
+                            invisible="state not in ('testing', 'handover', 'warranty', 'no_agreement')"/>
                     <button name="action_advance_state" type="object" string="Advance Stage"
                             class="btn-secondary"
-                            invisible="state == 'warranty'"
+                            invisible="state in ('warranty', 'no_agreement')"
                             groups="teim.teim_group_pm"/>
                     <field name="state" widget="statusbar"
-                           statusbar_visible="installation,testing,handover,warranty"/>
+                           statusbar_visible="installation,testing,handover,warranty,no_agreement"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -195,6 +195,12 @@
                                     <field name="mechanical_advance_percent"/>
                                     <field name="electrical_advance_percent"/>
                                     <field name="handover_id"/>
+                                    <field name="commission_no"/>
+                                    <field name="warranty_start_date"/>
+                                    <field name="warranty_end_date"/>
+                                    <field name="next_maintenance_date"/>
+                                    <field name="cpsi_five_year_date"/>
+                                    <field name="cpsi_status" widget="badge"/>
                                     <field name="state" widget="badge"/>
                                 </list>
                             </field>

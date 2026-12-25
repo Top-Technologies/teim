@@ -120,6 +120,37 @@
         </field>
     </record>
 
+    <record id="teim_callback_settings_form" model="ir.ui.view">
+        <field name="name">teim.settings.callback.form</field>
+        <field name="model">teim.settings</field>
+        <field name="priority">50</field>
+        <field name="arch" type="xml">
+            <form string="Call Back Rates" create="false" delete="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1>Call Back Rates</h1>
+                    </div>
+                    <group>
+                        <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                        <field name="callback_rate_normal"/>
+                        <field name="callback_rate_holiday"/>
+                        <field name="callback_rate_weekend"/>
+                    </group>
+                    <p class="text-muted">
+                        Call Back cost is the selected day rate multiplied by the hours on the timesheet reference.
+                    </p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="teim_callback_settings_action" model="ir.actions.server">
+        <field name="name">Call Back Rates</field>
+        <field name="model_id" ref="model_teim_settings"/>
+        <field name="state">code</field>
+        <field name="code">action = model.with_context(teim_settings_view='callback', teim_settings_open=True).action_open()</field>
+    </record>
+
     <record id="teim_cost_settings_action" model="ir.actions.server">
         <field name="name">Cost Breakdown Defaults</field>
         <field name="model_id" ref="model_teim_settings"/>

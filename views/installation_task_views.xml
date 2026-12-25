@@ -72,14 +72,15 @@
                         string="Fail" class="btn-secondary"
                         invisible="teim_request_type != 'inspection' or teim_preparation_result"
                         groups="teim.teim_group_senior_inspector,teim.teim_group_pm"/>
+                <field name="teim_is_monthly_service" invisible="1"/>
                 <button name="action_teim_clock_in" type="object"
                         string="Clock In" class="btn-primary"
-                        invisible="1"
-                        groups="teim.teim_group_technician"/>
+                        invisible="not teim_is_monthly_service or teim_clock_in"
+                        groups="teim.teim_group_technician,teim.teim_group_pm"/>
                 <button name="action_teim_clock_out" type="object"
                         string="Clock Out" class="btn-primary"
-                        invisible="1"
-                        groups="teim.teim_group_technician"/>
+                        invisible="not teim_is_monthly_service or not teim_clock_in or teim_clock_out"
+                        groups="teim.teim_group_technician,teim.teim_group_pm"/>
                 <field name="teim_elevator_project_id" invisible="1"/>
                 <field name="teim_actual_date_start" invisible="1"/>
                 <field name="teim_timer_is_paused" invisible="1"/>
@@ -91,9 +92,9 @@
                 <field name="teim_timer_pause_reason"
                        invisible="not teim_timer_pause_reason"/>
                 <button name="action_teim_start" type="object" string="Start" class="btn-secondary"
-                        invisible="not teim_elevator_project_id or teim_request_type == 'maintenance' or teim_actual_date_start or state == '1_done'"/>
+                        invisible="not teim_elevator_project_id or teim_request_type == 'maintenance' or teim_is_monthly_service or teim_actual_date_start or state == '1_done'"/>
                 <button name="action_teim_complete" type="object" string="Complete" class="btn-secondary"
-                        invisible="not teim_elevator_project_id or teim_request_type == 'maintenance' or not teim_actual_date_start or state == '1_done'"/>
+                        invisible="not teim_elevator_project_id or teim_request_type == 'maintenance' or teim_is_monthly_service or not teim_actual_date_start or state == '1_done'"/>
             </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Safety Audit" name="teim_safety_audit" invisible="teim_request_type != 'inspection'">
@@ -108,14 +109,15 @@
                         </list>
                     </field>
                 </page>
-                <page string="Monthly Visit" name="teim_monthly_visit" invisible="teim_request_type != 'maintenance'">
+                <page string="Monthly Service" name="teim_monthly_visit" invisible="teim_request_type != 'maintenance' and not teim_is_monthly_service">
                     <group>
                         <group>
                             <field name="teim_territory_id"/>
                             <field name="teim_team_leader_id"/>
                             <field name="teim_technician_id"/>
-                            <field name="teim_clock_in" invisible="1"/>
-                            <field name="teim_clock_out" invisible="1"/>
+                            <field name="teim_monthly_service_date"/>
+                            <field name="teim_clock_in" readonly="1"/>
+                            <field name="teim_clock_out" readonly="1"/>
                         </group>
                     </group>
                     <field name="teim_visit_line_ids" context="{'default_service_request_id': teim_service_request_id, 'default_task_id': id}">
@@ -127,7 +129,7 @@
                     </field>
                 </page>
                 <page string="TEIM Installation" name="teim_installation"
-                      invisible="not teim_elevator_project_id or teim_request_type == 'maintenance'">
+                      invisible="not teim_elevator_project_id or teim_request_type == 'maintenance' or teim_is_monthly_service">
                     <group>
                         <group>
                             <field name="teim_elevator_project_id"/>
@@ -195,13 +197,13 @@
                 <field name="teim_service_request_id" invisible="1"/>
             </xpath>
             <xpath expr="//page[@name='page_timesheets']" position="attributes">
-                <attribute name="invisible" add="teim_elevator_project_id and not teim_service_request_id" separator=" or "/>
+                <attribute name="invisible" add="teim_elevator_project_id and not teim_service_request_id and not teim_is_monthly_service" separator=" or "/>
             </xpath>
             <xpath expr="//label[@for='allocated_hours']" position="attributes">
-                <attribute name="invisible" add="teim_elevator_project_id and not teim_service_request_id" separator=" or "/>
+                <attribute name="invisible" add="teim_elevator_project_id and not teim_service_request_id and not teim_is_monthly_service" separator=" or "/>
             </xpath>
             <xpath expr="//div[@id='allocated_hours_container']" position="attributes">
-                <attribute name="invisible" add="teim_elevator_project_id and not teim_service_request_id" separator=" or "/>
+                <attribute name="invisible" add="teim_elevator_project_id and not teim_service_request_id and not teim_is_monthly_service" separator=" or "/>
             </xpath>
         </field>
     </record>

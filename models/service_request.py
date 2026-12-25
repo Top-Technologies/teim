@@ -65,16 +65,38 @@ class TeimServiceRequest(models.Model):
         copy=False,
     )
     request_type = fields.Selection(
-        selection=[
-            ("repair", "Repair"),
-            ("callback", "Call Back"),
-            ("inspection", "Inspection"),
-            ("maintenance", "Monthly Maintenance"),
-        ],
+        selection="_selection_request_type",
         string="Type",
         default="repair",
         required=True,
         tracking=True,
+    )
+    callback_day_type = fields.Selection(
+        selection=[
+            ("normal", "Normal Day"),
+            ("holiday", "Holiday"),
+            ("weekend", "Weekend"),
+        ],
+        string="Call Back Day",
+        tracking=True,
+    )
+    callback_date = fields.Date(string="Call Back Date", tracking=True)
+    callback_rate = fields.Monetary(
+        string="Call Back Rate",
+        currency_field="currency_id",
+        compute="_compute_callback_rate",
+        store=True,
+    )
+    cost_line_ids = fields.One2many(
+        comodel_name="teim.service.cost.line",
+        inverse_name="service_request_id",
+        string="Costs",
+    )
+    other_cost = fields.Monetary(
+        string="Other Cost",
+        currency_field="currency_id",
+        compute="_compute_repair_cost",
+        store=True,
     )
     territory_id = fields.Many2one(
         comodel_name="teim.territory",
@@ -244,6 +266,17 @@ class TeimServiceRequest(models.Model):
     )
     sign_request_id = fields.Many2one("sign.request", string="Sign Request", copy=False)
 
+    @api.model
+    def _selection_request_type(self):
+        selection = [
+            ("repair", "Repair"),
+            ("callback", "Call Back"),
+            ("inspection", "Inspection"),
+        ]
+        if not self.env.context.get("teim_hide_maintenance_type"):
+            selection.append(("maintenance", "Monthly Service"))
+        return selection
+
     @api.depends(
         "elevator_project_id.partner_id",
         "elevator_project_id.owner_id",
@@ -252,10 +285,47 @@ class TeimServiceRequest(models.Model):
     def _compute_partner_id(self):
         for req in self:
             project = req.elevator_project_id
-            if project.state == "warranty" and project.owner_id:
+            if project.state in ("warranty", "no_agreement") and project.owner_id:
                 req.partner_id = project.owner_id
             else:
                 req.partner_id = project.partner_id
+
+    @api.onchange("timesheet_id")
+    def _onchange_timesheet_id(self):
+        if self.timesheet_id:
+            self.labor_hours = self.timesheet_id.unit_amount
+
+    @api.onchange("callback_date")
+    def _onchange_callback_date(self):
+        if not self.callback_date or self.callback_day_type == "holiday":
+            return
+        self.callback_day_type = "weekend" if self.callback_date.weekday() >= 5 else "normal"
+
+    @api.onchange("elevator_project_id")
+    def _onchange_elevator_project_id(self):
+        project = self.elevator_project_id
+        if not project:
+            return
+        if not self.unit_id or self.unit_id.project_id != project:
+            self.unit_id = project.current_unit_id or project.unit_ids[:1]
+        self.territory_id = project.territory_id
+        if project.territory_id and not self.technician_id:
+            self.technician_id = project.territory_id.technician_id
+
+    @api.depends("callback_day_type", "company_id", "request_type")
+    def _compute_callback_rate(self):
+        Settings = self.env["teim.settings"].sudo()
+        for req in self:
+            if req.request_type != "callback" or not req.callback_day_type:
+                req.callback_rate = 0.0
+                continue
+            settings = Settings.search([("company_id", "=", req.company_id.id)], limit=1)
+            rates = {
+                "normal": settings.callback_rate_normal if settings else 0.0,
+                "holiday": settings.callback_rate_holiday if settings else 0.0,
+                "weekend": settings.callback_rate_weekend if settings else 0.0,
+            }
+            req.callback_rate = rates.get(req.callback_day_type, 0.0)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -266,9 +336,25 @@ class TeimServiceRequest(models.Model):
                 ) or "New"
         requests = super().create(vals_list)
         for req in requests:
+            req._teim_apply_project_defaults()
             if not req.helpdesk_ticket_id:
                 req._create_helpdesk_ticket()
         return requests
+
+    def _teim_apply_project_defaults(self):
+        for req in self:
+            project = req.elevator_project_id
+            vals = {}
+            if project and not req.unit_id:
+                unit = project.current_unit_id or project.unit_ids[:1]
+                if unit:
+                    vals["unit_id"] = unit.id
+            if project and not req.territory_id and project.territory_id:
+                vals["territory_id"] = project.territory_id.id
+            if vals:
+                req.write(vals)
+            if req.territory_id and not req.technician_id and req.territory_id.technician_id:
+                req.technician_id = req.territory_id.technician_id
 
     @api.depends(
         "line_ids.quantity",
@@ -279,6 +365,7 @@ class TeimServiceRequest(models.Model):
         "is_under_warranty",
         "sale_order_id",
         "parts_cost",
+        "elevator_project_id",
     )
     def _compute_parts_sale_flags(self):
         for req in self:
@@ -288,16 +375,23 @@ class TeimServiceRequest(models.Model):
             req.parts_from_stock = bool(stock_lines)
             req.parts_sale_amount = amount
             req.has_parts_shortage = bool(shortage)
+            agreement_order = req._teim_agreement_sale_order()
+            below_min = float_compare(
+                max(amount, req.parts_cost or 0.0),
+                PARTS_SALE_ORDER_MIN_AMOUNT,
+                precision_digits=2,
+            ) < 0
             req.can_create_parts_sale_order = bool(
                 req.line_ids
                 and not shortage
                 and not req.sale_order_id
-                and not req.is_under_warranty
-                and float_compare(
-                    max(amount, req.parts_cost or 0.0),
-                    PARTS_SALE_ORDER_MIN_AMOUNT,
-                    precision_digits=2,
-                ) >= 0
+                and (
+                    (agreement_order and below_min)
+                    or (
+                        not req.is_under_warranty
+                        and not below_min
+                    )
+                )
             )
 
     def _teim_stock_part_lines(self):
@@ -341,27 +435,45 @@ class TeimServiceRequest(models.Model):
             amount = company_currency._convert(amount, currency, company, today)
         return amount
 
-    @api.depends("line_ids.subtotal")
+    @api.depends(
+        "line_ids.subtotal",
+        "cost_line_ids.amount",
+        "request_type",
+        "callback_rate",
+        "timesheet_id.unit_amount",
+        "labor_hours",
+    )
     def _compute_repair_cost(self):
         for req in self:
             parts = sum(req.line_ids.mapped("subtotal"))
+            other = sum(req.cost_line_ids.mapped("amount"))
+            hours = req.timesheet_id.unit_amount if req.timesheet_id else (req.labor_hours or 0.0)
+            labor = 0.0
+            if req.request_type == "callback":
+                labor = (req.callback_rate or 0.0) * hours
             req.parts_cost = parts
-            req.labor_cost = 0.0
-            req.repair_cost = parts
+            req.labor_cost = labor
+            req.other_cost = other
+            req.repair_cost = parts + labor + other
 
     @api.depends(
+        "unit_id.warranty_start_date",
+        "unit_id.warranty_end_date",
         "elevator_project_id.warranty_start_date",
         "elevator_project_id.warranty_end_date",
     )
     def _compute_is_under_warranty(self):
         today = fields.Date.context_today(self)
         for req in self:
-            project = req.elevator_project_id
-            req.is_under_warranty = bool(
-                project.warranty_start_date
-                and project.warranty_end_date
-                and project.warranty_start_date <= today <= project.warranty_end_date
-            )
+            unit = req.unit_id
+            start = unit.warranty_start_date if unit else req.elevator_project_id.warranty_start_date
+            end = unit.warranty_end_date if unit else req.elevator_project_id.warranty_end_date
+            req.is_under_warranty = bool(start and end and start <= today <= end)
+
+    def _teim_agreement_sale_order(self):
+        self.ensure_one()
+        agreement = self.elevator_project_id.maintenance_agreement_id
+        return agreement.sale_order_id if agreement else self.env["sale.order"]
 
     def _create_helpdesk_ticket(self):
         if "helpdesk.ticket" not in self.env:
@@ -467,11 +579,12 @@ class TeimServiceRequest(models.Model):
             "teim.elevator.project",
             project.id,
         )
-        project._teim_schedule_after_certificate()
+        unit = self.unit_id or project.current_unit_id or project.unit_ids[:1]
+        project._teim_schedule_after_certificate(unit=unit)
         project.message_post(
             body=_("Safety certificate %s is filed on this elevator. Next CPSI date is %s.") % (
                 certificate.name,
-                project.next_maintenance_date or "",
+                (unit.next_maintenance_date if unit else project.next_maintenance_date) or "",
             ),
             subtype_xmlid="mail.mt_note",
         )
@@ -651,6 +764,7 @@ class TeimServiceRequest(models.Model):
             return self.forced_repair_id
         repair = self.create({
             "elevator_project_id": self.elevator_project_id.id,
+            "unit_id": self.unit_id.id,
             "request_type": "repair",
             "source_inspection_id": self.id,
             "assigned_user_id": self.assigned_user_id.id,
@@ -784,7 +898,9 @@ class TeimServiceRequest(models.Model):
             project = req._teim_maintenance_project()
             user = req.assigned_user_id
             task_vals = {
-                "name": _("Monthly Maintenance: %s") % req.elevator_project_id.name,
+                "name": _("Monthly Service: %s") % req.elevator_project_id.name,
+                "teim_is_monthly_service": True,
+                "teim_monthly_service_date": req.elevator_project_id.next_visit_date,
                 "project_id": project.id,
                 "partner_id": req.partner_id.id,
                 "description": req.description,
@@ -962,8 +1078,6 @@ class TeimServiceRequest(models.Model):
     def _teim_sync_spare_sale_order(self):
         issued_states = ("issued", "return_flagged", "partially_returned")
         for req in self:
-            if req.is_under_warranty:
-                continue
             totals = {}
             prices = {}
             for spare in req.spare_request_ids.filtered(lambda item: item.state in issued_states):
@@ -974,6 +1088,15 @@ class TeimServiceRequest(models.Model):
                     totals[line.product_id.id] = totals.get(line.product_id.id, 0.0) + net
                     prices[line.product_id.id] = line.unit_price or line.product_id.lst_price
             if not totals and not req.sale_order_id:
+                continue
+            amount = req._teim_parts_sale_amount(req.line_ids)
+            if (
+                req._teim_agreement_sale_order()
+                and float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0
+            ):
+                req._teim_add_parts_to_agreement_order()
+                continue
+            if req.is_under_warranty:
                 continue
             order = req._teim_ensure_parts_sale_order()
             if not order:
@@ -1029,6 +1152,7 @@ class TeimServiceRequest(models.Model):
             if not req.spare_request_ids:
                 req._create_parts_picking()
             req.state = "parts_used"
+            req._teim_bill_parts_used()
 
     def _create_parts_picking(self):
         self.ensure_one()
@@ -1162,22 +1286,79 @@ class TeimServiceRequest(models.Model):
             "target": "current",
         }
 
+    def _teim_bill_parts_used(self):
+        for req in self:
+            if not req.line_ids or req._teim_parts_shortage_lines():
+                continue
+            amount = max(req._teim_parts_sale_amount(req.line_ids), req.parts_cost or 0.0)
+            if (
+                req._teim_agreement_sale_order()
+                and float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0
+            ):
+                req._teim_add_parts_to_agreement_order()
+
+    def _teim_add_parts_to_agreement_order(self):
+        self.ensure_one()
+        order = self._teim_agreement_sale_order()
+        if not order:
+            return self.env["sale.order"]
+        if order.state == "cancel":
+            raise UserError(_("The maintenance agreement sales order is cancelled."))
+        order = order.sudo()
+        for line in self.line_ids:
+            sale_line = order.order_line.filtered(
+                lambda item: item.product_id == line.product_id
+                and not item.display_type
+                and item.teim_service_request_id == self
+            )[:1]
+            vals = {
+                "product_uom_qty": line.quantity,
+                "price_unit": line.product_id.lst_price,
+            }
+            if sale_line:
+                sale_line.write(vals)
+            else:
+                self.env["sale.order.line"].sudo().create({
+                    "order_id": order.id,
+                    "product_id": line.product_id.id,
+                    "name": _("%(part)s (%(request)s)") % {
+                        "part": line.product_id.display_name,
+                        "request": self.name,
+                    },
+                    "product_uom_qty": line.quantity,
+                    "product_uom_id": line.product_uom_id.id,
+                    "price_unit": line.product_id.lst_price,
+                    "teim_service_request_id": self.id,
+                })
+        self.sale_order_id = order.id
+        self.message_post(
+            body=_("Parts used below %(amount)s were added to maintenance agreement sales order %(order)s.") % {
+                "amount": PARTS_SALE_ORDER_MIN_AMOUNT,
+                "order": order.name,
+            },
+            subtype_xmlid="mail.mt_note",
+        )
+        return order
+
     def action_create_sale_order(self):
         self.ensure_one()
         if self.sale_order_id:
             return self.action_view_sale_order()
-        if self.is_under_warranty:
-            raise UserError(_("Warranty service does not create a parts sales order."))
         if self._teim_parts_shortage_lines():
             raise UserError(_("Create a purchase order first for parts that are out of stock."))
         if not self.line_ids:
             raise UserError(_("Add parts used before creating a sales order."))
         amount = max(self._teim_parts_sale_amount(self.line_ids), self.parts_cost or 0.0)
         if float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0:
+            if self._teim_agreement_sale_order():
+                self._teim_add_parts_to_agreement_order()
+                return self.action_view_sale_order()
             raise UserError(_(
                 "A sales order is created only when the parts used amount is at least %(amount)s.",
                 amount=PARTS_SALE_ORDER_MIN_AMOUNT,
             ))
+        if self.is_under_warranty:
+            raise UserError(_("Warranty service does not create a parts sales order."))
         order_lines = []
         for line in self.line_ids:
             order_lines.append((0, 0, {
@@ -1239,12 +1420,11 @@ class TeimServiceAuditLine(models.Model):
 
 class TeimMaintenanceVisitLine(models.Model):
     _name = "teim.maintenance.visit.line"
-    _description = "Monthly Maintenance Checklist Line"
+    _description = "Monthly Service Checklist Line"
     _order = "sequence, id"
 
     service_request_id = fields.Many2one(
         comodel_name="teim.service.request",
-        required=True,
         ondelete="cascade",
         index=True,
     )
@@ -1257,3 +1437,43 @@ class TeimMaintenanceVisitLine(models.Model):
     sequence = fields.Integer(default=10)
     name = fields.Char(required=True)
     is_checked = fields.Boolean(string="Checked")
+
+    @api.constrains("service_request_id", "task_id")
+    def _check_visit_line_owner(self):
+        for line in self:
+            if not line.service_request_id and not line.task_id:
+                raise UserError(_("A monthly service checklist line must belong to a task."))
+
+
+class TeimServiceCostLine(models.Model):
+    _name = "teim.service.cost.line"
+    _description = "Service Request Cost Line"
+    _order = "id"
+
+    service_request_id = fields.Many2one(
+        comodel_name="teim.service.request",
+        required=True,
+        ondelete="cascade",
+        index=True,
+    )
+    name = fields.Char(string="Description", required=True)
+    category = fields.Selection(
+        selection=[
+            ("labor", "Labor"),
+            ("travel", "Travel"),
+            ("parts", "Parts"),
+            ("other", "Other"),
+        ],
+        string="Type",
+        default="other",
+        required=True,
+    )
+    amount = fields.Monetary(string="Amount", currency_field="currency_id", required=True)
+    currency_id = fields.Many2one(
+        related="service_request_id.currency_id",
+        readonly=True,
+    )
+    company_id = fields.Many2one(
+        related="service_request_id.company_id",
+        store=True,
+    )
