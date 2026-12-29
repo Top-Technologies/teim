@@ -37,9 +37,71 @@ class TeimSiteLift(models.Model):
     )
     vts_number = fields.Char(string="VTS Number")
     reference_number = fields.Char(string="VTS Reference number")
-    machine_room_available = fields.Boolean(
-        related="lead_id.site_machine_room_available",
+    machine_room_available = fields.Boolean(string="Machine Room Available")
+    shaft_width = fields.Float(string="Shaft Width (mm)")
+    shaft_depth = fields.Float(string="Shaft Depth (mm)")
+    pit_depth = fields.Float(string="Pit Depth (mm)")
+    overhead_height = fields.Float(string="Overhead Height (mm)")
+    power_supply = fields.Char(string="Power Supply")
+    door_opening_width = fields.Float(string="Door Opening Width (mm)")
+    door_opening_height = fields.Float(string="Door Opening Height (mm)")
+    floor_levels = fields.Text(string="Floor Levels")
+    structural_requirements = fields.Text(string="Structural Requirements")
+    customer_requirements = fields.Text(string="Customer Requirements")
+    problems_constraints = fields.Text(string="Problems / Constraints")
+    required_modifications = fields.Text(string="Required Modifications")
+    floor_to_floor_height = fields.Float(
+        string="Floor to Floor Height",
+        help="Floor to floor height for this lift unit.",
     )
+    travel_height = fields.Float(
+        string="Travel Height",
+        help="Travel height for this lift unit.",
+    )
+    tech_elevator_type = fields.Many2one(
+        comodel_name="teim.elevator.type",
+        string="Elevator Type",
+        ondelete="restrict",
+    )
+    tech_brand = fields.Many2one(
+        comodel_name="teim.brand",
+        string="Brand",
+        ondelete="restrict",
+    )
+    tech_model = fields.Many2one(
+        comodel_name="teim.elevator.model",
+        string="Model",
+        ondelete="restrict",
+        domain="[('brand_id', '=', tech_brand)]",
+    )
+    tech_capacity_kg = fields.Float(string="Capacity (kg)")
+    tech_capacity_persons = fields.Integer(string="Capacity (persons)")
+    tech_floors = fields.Integer(string="Number of Floors")
+    tech_stops = fields.Integer(string="Number of Stops")
+    tech_speed_ms = fields.Float(
+        string="Speed (m/s)",
+        help="Rated speed in metres per second.",
+    )
+    tech_drive_type = fields.Many2one(
+        comodel_name="teim.drive.type",
+        string="Drive Type",
+        ondelete="restrict",
+    )
+    tech_door_type = fields.Selection(
+        selection=[
+            ("center_open", "Center Opening"),
+            ("side_open", "Side Opening"),
+            ("telescopic", "Telescopic"),
+            ("other", "Other"),
+        ],
+        string="Door Type",
+    )
+    tech_landing_doors = fields.Integer(string="Landing Doors")
+    tech_shaft_width = fields.Float(string="Shaft Width (mm)")
+    tech_shaft_depth = fields.Float(string="Shaft Depth (mm)")
+    tech_cabin_width = fields.Float(string="Cabin Width (mm)")
+    tech_cabin_depth = fields.Float(string="Cabin Depth (mm)")
+    tech_cabin_height = fields.Float(string="Cabin Height (mm)")
     full_shaft_width = fields.Integer(
         string="Full Shaft Width (mm)",
         help="Used when two lifts share one shaft.",
@@ -92,6 +154,26 @@ class TeimSiteLift(models.Model):
     def _compute_total_travel(self):
         for lift in self:
             lift.total_travel = sum(lift.landing_ids.mapped("floor_to_floor_distance"))
+
+    @api.onchange("tech_brand")
+    def _onchange_tech_brand(self):
+        if self.tech_model.brand_id and self.tech_model.brand_id != self.tech_brand:
+            self.tech_model = False
+
+    @api.onchange("tech_model")
+    def _onchange_tech_model(self):
+        if self.tech_model.brand_id and self.tech_brand != self.tech_model.brand_id:
+            self.tech_brand = self.tech_model.brand_id
+
+    @api.constrains("tech_brand", "tech_model")
+    def _check_tech_brand_model(self):
+        for lift in self:
+            if (
+                lift.tech_model.brand_id
+                and lift.tech_brand
+                and lift.tech_model.brand_id != lift.tech_brand
+            ):
+                raise ValidationError(_("The model does not belong to the selected brand."))
 
 
 class TeimSiteLanding(models.Model):

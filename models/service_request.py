@@ -87,6 +87,12 @@ class TeimServiceRequest(models.Model):
         compute="_compute_callback_rate",
         store=True,
     )
+    is_chargeable = fields.Boolean(
+        string="Chargeable",
+        default=True,
+        tracking=True,
+        help="Chargeable callbacks can create a sales order. Non-chargeable callbacks skip sales order creation.",
+    )
     cost_line_ids = fields.One2many(
         comodel_name="teim.service.cost.line",
         inverse_name="service_request_id",
@@ -253,8 +259,32 @@ class TeimServiceRequest(models.Model):
         currency_field="currency_id",
         compute="_compute_parts_sale_flags",
     )
+    billable_amount = fields.Monetary(
+        string="Amount",
+        currency_field="currency_id",
+        compute="_compute_below_5000_flags",
+        store=True,
+    )
+    is_below_5000 = fields.Boolean(
+        string="Below 5,000",
+        compute="_compute_below_5000_flags",
+        store=True,
+    )
+    below_5000_converted = fields.Boolean(
+        string="Converted",
+        copy=False,
+        readonly=True,
+    )
+    below_5000_invoiced = fields.Boolean(
+        string="Invoiced",
+        copy=False,
+        readonly=True,
+    )
     can_create_parts_sale_order = fields.Boolean(
         compute="_compute_parts_sale_flags",
+    )
+    has_used_parts = fields.Boolean(
+        compute="_compute_has_used_parts",
     )
     has_parts_shortage = fields.Boolean(
         compute="_compute_parts_sale_flags",
@@ -366,6 +396,9 @@ class TeimServiceRequest(models.Model):
         "sale_order_id",
         "parts_cost",
         "elevator_project_id",
+        "request_type",
+        "is_chargeable",
+        "partner_id",
     )
     def _compute_parts_sale_flags(self):
         for req in self:
@@ -375,24 +408,66 @@ class TeimServiceRequest(models.Model):
             req.parts_from_stock = bool(stock_lines)
             req.parts_sale_amount = amount
             req.has_parts_shortage = bool(shortage)
-            agreement_order = req._teim_agreement_sale_order()
-            below_min = float_compare(
-                max(amount, req.parts_cost or 0.0),
-                PARTS_SALE_ORDER_MIN_AMOUNT,
-                precision_digits=2,
-            ) < 0
-            req.can_create_parts_sale_order = bool(
-                req.line_ids
-                and not shortage
-                and not req.sale_order_id
-                and (
-                    (agreement_order and below_min)
-                    or (
-                        not req.is_under_warranty
-                        and not below_min
-                    )
-                )
+            req.can_create_parts_sale_order = req._teim_allows_sale_order() and not req.sale_order_id
+
+    @api.depends("line_ids")
+    def _compute_has_used_parts(self):
+        for req in self:
+            req.has_used_parts = bool(req.line_ids)
+
+    @api.depends(
+        "repair_cost",
+        "parts_sale_amount",
+        "parts_cost",
+        "other_cost",
+        "labor_cost",
+        "line_ids.quantity",
+        "line_ids.product_id",
+        "cost_line_ids.amount",
+    )
+    def _compute_below_5000_flags(self):
+        for req in self:
+            amount = req.repair_cost or (
+                (req.parts_cost or 0.0) + (req.labor_cost or 0.0) + (req.other_cost or 0.0)
+            ) or req.parts_sale_amount or 0.0
+            req.billable_amount = amount
+            req.is_below_5000 = (
+                float_compare(amount, 0.0, precision_digits=2) > 0
+                and float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0
             )
+
+    def write(self, vals):
+        locked = self.filtered("below_5000_converted")
+        protected = {
+            "line_ids",
+            "cost_line_ids",
+            "elevator_project_id",
+            "partner_id",
+            "request_type",
+            "is_chargeable",
+            "callback_rate",
+        }
+        if locked and protected & set(vals):
+            raise UserError(_(
+                "This below-5,000 service request is already converted to a maintenance agreement quotation."
+            ))
+        return super().write(vals)
+
+    def _teim_allows_sale_order(self):
+        self.ensure_one()
+        if self.request_type not in ("repair", "callback", "inspection"):
+            return False
+        if not self.partner_id:
+            return False
+        if self.request_type == "callback":
+            return bool(self.is_chargeable)
+        return not self.is_under_warranty
+
+    def _teim_requires_confirmed_sale_order(self):
+        self.ensure_one()
+        if self.sale_order_id:
+            return True
+        return self._teim_allows_sale_order()
 
     def _teim_stock_part_lines(self):
         self.ensure_one()
@@ -1060,7 +1135,7 @@ class TeimServiceRequest(models.Model):
         self.ensure_one()
         if self.sale_order_id:
             return self.sale_order_id
-        if self.is_under_warranty or not self.partner_id:
+        if not self._teim_allows_sale_order():
             return self.env["sale.order"]
         order = self.env["sale.order"].sudo().create({
             "partner_id": self.partner_id.id,
@@ -1094,17 +1169,16 @@ class TeimServiceRequest(models.Model):
                 req._teim_agreement_sale_order()
                 and float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0
             ):
-                req._teim_add_parts_to_agreement_order()
                 continue
-            if req.is_under_warranty:
+            if not req._teim_allows_sale_order() and not req.sale_order_id:
                 continue
             order = req._teim_ensure_parts_sale_order()
             if not order:
                 continue
-            if order.state not in ("draft", "sent"):
+            if order.state not in ("draft", "sent", "sale"):
                 req.message_post(
                     body=_(
-                        "Issued spare parts were not updated on sales order %s because it is already confirmed."
+                        "Issued spare parts were not updated on sales order %s because it is locked or cancelled."
                     ) % order.name,
                     subtype_xmlid="mail.mt_note",
                 )
@@ -1147,12 +1221,11 @@ class TeimServiceRequest(models.Model):
                         "Issue or reject the open spare part requests before continuing."
                     ))
                 req._teim_sync_issued_part_lines()
-            if not req.line_ids:
-                raise UserError(_("Add parts used before continuing."))
-            if not req.spare_request_ids:
+            if req.line_ids and not req.spare_request_ids:
                 req._create_parts_picking()
             req.state = "parts_used"
-            req._teim_bill_parts_used()
+            if req.line_ids:
+                req._teim_bill_parts_used()
 
     def _create_parts_picking(self):
         self.ensure_one()
@@ -1199,11 +1272,20 @@ class TeimServiceRequest(models.Model):
         picking.action_confirm()
         return picking
 
+    def _teim_open_spare_requests(self):
+        self.ensure_one()
+        issued_states = ("issued", "return_flagged", "partially_returned", "rejected")
+        return self.spare_request_ids.filtered(lambda item: item.state not in issued_states)
+
     def action_complete(self):
         self._teim_require_cpsi_pass()
         for req in self:
             if req.request_type == "maintenance" and not req.clock_out:
                 raise UserError(_("Clock out of the maintenance visit before completing it."))
+            if req._teim_open_spare_requests():
+                raise UserError(_(
+                    "Issue or reject the open spare part requests before continuing."
+                ))
             req.state = "completed"
             if req.request_type != "maintenance":
                 req._post_repair_costs()
@@ -1295,7 +1377,7 @@ class TeimServiceRequest(models.Model):
                 req._teim_agreement_sale_order()
                 and float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0
             ):
-                req._teim_add_parts_to_agreement_order()
+                continue
 
     def _teim_add_parts_to_agreement_order(self):
         self.ensure_one()
@@ -1303,7 +1385,7 @@ class TeimServiceRequest(models.Model):
         if not order:
             return self.env["sale.order"]
         if order.state == "cancel":
-            raise UserError(_("The maintenance agreement sales order is cancelled."))
+            raise UserError(_("The maintenance agreement quotation is cancelled."))
         order = order.sudo()
         for line in self.line_ids:
             sale_line = order.order_line.filtered(
@@ -1332,7 +1414,7 @@ class TeimServiceRequest(models.Model):
                 })
         self.sale_order_id = order.id
         self.message_post(
-            body=_("Parts used below %(amount)s were added to maintenance agreement sales order %(order)s.") % {
+            body=_("Parts used below %(amount)s were added to maintenance agreement quotation %(order)s.") % {
                 "amount": PARTS_SALE_ORDER_MIN_AMOUNT,
                 "order": order.name,
             },
@@ -1340,27 +1422,24 @@ class TeimServiceRequest(models.Model):
         )
         return order
 
-    def action_create_sale_order(self):
+    def _teim_service_sale_product(self):
         self.ensure_one()
-        if self.sale_order_id:
-            return self.action_view_sale_order()
-        if self._teim_parts_shortage_lines():
-            raise UserError(_("Create a purchase order first for parts that are out of stock."))
-        if not self.line_ids:
-            raise UserError(_("Add parts used before creating a sales order."))
-        amount = max(self._teim_parts_sale_amount(self.line_ids), self.parts_cost or 0.0)
-        if float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0:
-            if self._teim_agreement_sale_order():
-                self._teim_add_parts_to_agreement_order()
-                return self.action_view_sale_order()
-            raise UserError(_(
-                "A sales order is created only when the parts used amount is at least %(amount)s.",
-                amount=PARTS_SALE_ORDER_MIN_AMOUNT,
-            ))
-        if self.is_under_warranty:
-            raise UserError(_("Warranty service does not create a parts sales order."))
+        return self.env["product.product"].search([
+            ("type", "=", "service"),
+            ("sale_ok", "=", True),
+            "|",
+            ("company_id", "=", False),
+            ("company_id", "=", self.company_id.id),
+        ], limit=1)
+
+    def _teim_prepare_service_sale_order_lines(self):
+        self.ensure_one()
         order_lines = []
+        products_on_order = set()
         for line in self.line_ids:
+            if not line.product_id:
+                continue
+            products_on_order.add(line.product_id.id)
             order_lines.append((0, 0, {
                 "product_id": line.product_id.id,
                 "name": line.product_id.display_name,
@@ -1368,19 +1447,138 @@ class TeimServiceRequest(models.Model):
                 "product_uom_id": line.product_uom_id.id,
                 "price_unit": line.product_id.lst_price,
             }))
+        open_spares = self.spare_request_ids.filtered(lambda item: item.state != "rejected")
+        for spare in open_spares:
+            for line in spare.line_ids:
+                if not line.product_id or line.product_id.id in products_on_order:
+                    continue
+                products_on_order.add(line.product_id.id)
+                order_lines.append((0, 0, {
+                    "product_id": line.product_id.id,
+                    "name": line.product_id.display_name,
+                    "product_uom_qty": line.qty_requested,
+                    "product_uom_id": line.product_uom_id.id,
+                    "price_unit": line.unit_price or line.product_id.lst_price,
+                }))
+        service_product = self._teim_service_sale_product()
+        if self.request_type == "callback" and service_product:
+            hours = self.labor_hours or (self.timesheet_id.unit_amount if self.timesheet_id else 0.0) or 1.0
+            order_lines.append((0, 0, {
+                "product_id": service_product.id,
+                "name": _("Call Back: %s") % self.name,
+                "product_uom_qty": hours,
+                "product_uom_id": service_product.uom_id.id,
+                "price_unit": self.callback_rate or 0.0,
+            }))
+        elif self.request_type in ("repair", "inspection") and service_product and not order_lines:
+            amount = self.repair_cost or 0.0
+            order_lines.append((0, 0, {
+                "product_id": service_product.id,
+                "name": _("%(type)s: %(name)s") % {
+                    "type": dict(self._selection_request_type()).get(self.request_type, self.request_type),
+                    "name": self.name,
+                },
+                "product_uom_qty": 1.0,
+                "product_uom_id": service_product.uom_id.id,
+                "price_unit": amount,
+            }))
+        return order_lines
+
+    def action_create_sale_order(self):
+        self.ensure_one()
+        if self.sale_order_id:
+            return self.action_view_sale_order()
+        if self.request_type == "callback" and not self.is_chargeable:
+            raise UserError(_("Non-chargeable callbacks do not create a sales order."))
+        if not self._teim_allows_sale_order():
+            if self.is_under_warranty:
+                raise UserError(_("Warranty service does not create a sales order."))
+            raise UserError(_("This service request cannot create a sales order."))
+        if self.line_ids and self._teim_parts_shortage_lines():
+            raise UserError(_("Create a purchase order first for parts that are out of stock."))
+        amount = self.billable_amount or max(self._teim_parts_sale_amount(self.line_ids), self.parts_cost or 0.0)
+        if (
+            float_compare(amount, PARTS_SALE_ORDER_MIN_AMOUNT, precision_digits=2) < 0
+            and float_compare(amount, 0.0, precision_digits=2) > 0
+            and self._teim_agreement_sale_order()
+        ):
+            raise UserError(_(
+                "This request is below 5,000. Convert it from the elevator project Below 5,000 tab."
+            ))
+        if self.below_5000_converted:
+            raise UserError(_("This service request is already converted to a maintenance agreement quotation."))
         order = self.env["sale.order"].sudo().create({
             "partner_id": self.partner_id.id,
             "company_id": self.company_id.id,
             "origin": self.name,
             "teim_service_request_id": self.id,
-            "order_line": order_lines,
+            "order_line": self._teim_prepare_service_sale_order_lines(),
         })
         self.sale_order_id = order.id
         self.message_post(
-            body=_("Sales order %s was created for the parts used.") % order.name,
+            body=_("Sales order %s was created for this service request.") % order.name,
             subtype_xmlid="mail.mt_note",
         )
         return self.action_view_sale_order()
+
+    def _teim_convert_below_5000_to_agreement_order(self, order):
+        self.ensure_one()
+        if self.below_5000_converted or self.below_5000_invoiced:
+            raise UserError(_("%s is already converted to a maintenance agreement quotation.") % self.name)
+        if not self.is_below_5000:
+            raise UserError(_("%s is not a below-5,000 service request.") % self.name)
+        if order.state == "cancel":
+            raise UserError(_("The maintenance agreement quotation is cancelled."))
+        order = order.sudo()
+        amount = self.billable_amount or 0.0
+        product = self._teim_service_sale_product()
+        if self.line_ids:
+            for line in self.line_ids:
+                sale_line = order.order_line.filtered(
+                    lambda item: item.product_id == line.product_id
+                    and not item.display_type
+                    and item.teim_service_request_id == self
+                )[:1]
+                vals = {
+                    "product_uom_qty": line.quantity,
+                    "price_unit": line.product_id.lst_price,
+                }
+                if sale_line:
+                    sale_line.write(vals)
+                else:
+                    self.env["sale.order.line"].sudo().create({
+                        "order_id": order.id,
+                        "product_id": line.product_id.id,
+                        "name": _("%(part)s (%(request)s)") % {
+                            "part": line.product_id.display_name,
+                            "request": self.name,
+                        },
+                        "product_uom_qty": line.quantity,
+                        "product_uom_id": line.product_uom_id.id,
+                        "price_unit": line.product_id.lst_price,
+                        "teim_service_request_id": self.id,
+                    })
+        elif product:
+            self.env["sale.order.line"].sudo().create({
+                "order_id": order.id,
+                "product_id": product.id,
+                "name": _("Service request %s") % self.name,
+                "product_uom_qty": 1.0,
+                "product_uom_id": product.uom_id.id,
+                "price_unit": amount,
+                "teim_service_request_id": self.id,
+            })
+        else:
+            raise UserError(_("Set a sales service product before converting below-5,000 requests."))
+        self.write({
+            "sale_order_id": order.id,
+            "below_5000_converted": True,
+        })
+        self.message_post(
+            body=_("Converted to maintenance agreement quotation %s.") % order.name,
+            subtype_xmlid="mail.mt_note",
+        )
+        return order
 
     def action_view_sale_order(self):
         self.ensure_one()

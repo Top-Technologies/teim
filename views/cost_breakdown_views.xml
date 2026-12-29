@@ -56,12 +56,13 @@
                             </tbody>
                         </table>
 
-                        <h4 class="o_teim_cost_section">Units and Floors</h4>
+                        <h4 class="o_teim_cost_section">Units, Floors and Capacity</h4>
                         <field name="eb_unit_line_ids">
                             <list editable="bottom">
                                 <field name="sequence" widget="handle"/>
                                 <field name="name"/>
                                 <field name="floors" sum="Total Floors" width="180px"/>
+                                <field name="capacity" width="160px"/>
                             </list>
                         </field>
 

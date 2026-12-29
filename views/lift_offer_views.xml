@@ -58,6 +58,7 @@
                                     <field name="lift_type"/>
                                     <field name="load"/>
                                     <field name="stops"/>
+                                    <field name="floors" string="No. of Floors"/>
                                 </list>
                                 <form>
                                     <group>
@@ -78,6 +79,8 @@
                                             <field name="lock_speed" invisible="1"/>
                                             <field name="stops" readonly="lock_stops"/>
                                             <field name="lock_stops" invisible="1"/>
+                                            <field name="floors" string="No. of Floors" readonly="lock_floors"/>
+                                            <field name="lock_floors" invisible="1"/>
                                             <field name="travel" readonly="lock_travel"/>
                                             <field name="lock_travel" invisible="1"/>
                                             <field name="floor_designation" readonly="lock_floor_designation"/>
@@ -184,22 +187,44 @@
                                     <field name="lock_exchange_rate" invisible="1"/>
                                 </group>
                             </group>
-                            <group string="Installation Payment">
-                                <group>
-                                    <field name="pay_install_1_etb" readonly="lock_pay_install_1_etb"/>
-                                    <field name="lock_pay_install_1_etb" invisible="1"/>
-                                    <field name="pay_install_1_vat_etb" readonly="lock_pay_install_1_vat_etb"/>
-                                    <field name="lock_pay_install_1_vat_etb" invisible="1"/>
-                                    <field name="pay_install_2_etb" readonly="lock_pay_install_2_etb"/>
-                                    <field name="lock_pay_install_2_etb" invisible="1"/>
+                            <group>
+                                <group string="Material Payments">
+                                    <group string="Amount">
+                                        <field name="pay_material_etb" readonly="lock_pay_material_etb"/>
+                                        <field name="lock_pay_material_etb" invisible="1"/>
+                                        <field name="pay_material_total_etb" readonly="lock_pay_material_total_etb"/>
+                                        <field name="lock_pay_material_total_etb" invisible="1"/>
+                                        <field name="pay_freight_etb" readonly="lock_pay_freight_etb"/>
+                                        <field name="lock_pay_freight_etb" invisible="1"/>
+                                        <field name="pay_freight_total_etb" readonly="lock_pay_freight_total_etb"/>
+                                        <field name="lock_pay_freight_total_etb" invisible="1"/>
+                                        <field name="pay_material_site_etb" readonly="lock_pay_material_site_etb"/>
+                                        <field name="lock_pay_material_site_etb" invisible="1"/>
+                                    </group>
+                                    <group string="VAT">
+                                        <field name="pay_material_vat_etb" readonly="lock_pay_material_vat_etb"/>
+                                        <field name="lock_pay_material_vat_etb" invisible="1"/>
+                                        <field name="pay_freight_vat_etb" readonly="lock_pay_freight_vat_etb"/>
+                                        <field name="lock_pay_freight_vat_etb" invisible="1"/>
+                                    </group>
                                 </group>
-                                <group>
-                                    <field name="pay_install_2_vat_etb" readonly="lock_pay_install_2_vat_etb"/>
-                                    <field name="lock_pay_install_2_vat_etb" invisible="1"/>
-                                    <field name="pay_install_3_etb" readonly="lock_pay_install_3_etb"/>
-                                    <field name="lock_pay_install_3_etb" invisible="1"/>
-                                    <field name="pay_install_3_vat_etb" readonly="lock_pay_install_3_vat_etb"/>
-                                    <field name="lock_pay_install_3_vat_etb" invisible="1"/>
+                                <group string="Installation Payment">
+                                    <group string="Amount">
+                                        <field name="pay_install_1_etb" readonly="lock_pay_install_1_etb"/>
+                                        <field name="lock_pay_install_1_etb" invisible="1"/>
+                                        <field name="pay_install_2_etb" readonly="lock_pay_install_2_etb"/>
+                                        <field name="lock_pay_install_2_etb" invisible="1"/>
+                                        <field name="pay_install_3_etb" readonly="lock_pay_install_3_etb"/>
+                                        <field name="lock_pay_install_3_etb" invisible="1"/>
+                                    </group>
+                                    <group string="VAT">
+                                        <field name="pay_install_1_vat_etb" readonly="lock_pay_install_1_vat_etb"/>
+                                        <field name="lock_pay_install_1_vat_etb" invisible="1"/>
+                                        <field name="pay_install_2_vat_etb" readonly="lock_pay_install_2_vat_etb"/>
+                                        <field name="lock_pay_install_2_vat_etb" invisible="1"/>
+                                        <field name="pay_install_3_vat_etb" readonly="lock_pay_install_3_vat_etb"/>
+                                        <field name="lock_pay_install_3_vat_etb" invisible="1"/>
+                                    </group>
                                 </group>
                             </group>
                         </page>

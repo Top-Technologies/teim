@@ -34,7 +34,8 @@
                     <button name="action_confirm_after_purchase" string="Confirm After Purchase" type="object"
                             class="btn-success" invisible="state != 'waiting_purchase'"/>
                     <button name="action_issue" string="Confirm Issue" type="object" class="btn-success"
-                            invisible="state != 'store_approved'"/>
+                            invisible="not can_confirm_issue"/>
+                    <field name="can_confirm_issue" invisible="1"/>
                     <button name="action_open_flag_return_wizard" string="Flag Non-Fitting / Defective" type="object"
                             invisible="state not in ('issued', 'return_flagged', 'partially_returned')"/>
                     <button name="action_process_flagged_returns" string="Process Flagged Returns" type="object"
@@ -64,6 +65,8 @@
                             <field name="picking_id"/>
                             <field name="return_picking_id"/>
                             <field name="purchase_order_id"/>
+                            <field name="sale_order_id"/>
+                            <field name="sale_order_state"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                     </group>

@@ -16,3 +16,4 @@ class TeimElevatorBreakdownUnit(models.Model):
     sequence = fields.Integer(default=10)
     name = fields.Char(string="Unit", required=True, default="Unit")
     floors = fields.Integer(string="Number of Floors", default=12)
+    capacity = fields.Char(string="Capacity", default="800KG")

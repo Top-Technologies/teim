@@ -58,6 +58,17 @@ class TeimSpareRequest(models.Model):
         store=True,
         readonly=True,
     )
+    sale_order_id = fields.Many2one(
+        related="service_request_id.sale_order_id",
+        readonly=True,
+    )
+    sale_order_state = fields.Selection(
+        related="service_request_id.sale_order_id.state",
+        readonly=True,
+    )
+    can_confirm_issue = fields.Boolean(
+        compute="_compute_can_confirm_issue",
+    )
     line_ids = fields.One2many(
         comodel_name="teim.spare.request.line",
         inverse_name="spare_request_id",
@@ -108,6 +119,42 @@ class TeimSpareRequest(models.Model):
         string="Returns",
         copy=False,
     )
+
+    @api.depends(
+        "state",
+        "service_request_id",
+        "service_request_id.sale_order_id",
+        "service_request_id.sale_order_id.state",
+        "service_request_id.request_type",
+        "service_request_id.is_chargeable",
+        "service_request_id.is_under_warranty",
+        "service_request_id.partner_id",
+    )
+    def _compute_can_confirm_issue(self):
+        for rec in self:
+            rec.can_confirm_issue = rec.state == "store_approved" and rec._teim_sale_order_ready_for_issue()
+
+    def _teim_sale_order_ready_for_issue(self):
+        self.ensure_one()
+        request = self.service_request_id
+        if not request:
+            return False
+        if not request._teim_requires_confirmed_sale_order():
+            return True
+        return bool(request.sale_order_id) and request.sale_order_id.state in ("sale", "done")
+
+    def _teim_check_sale_order_before_issue(self):
+        self.ensure_one()
+        if self._teim_sale_order_ready_for_issue():
+            return
+        request = self.service_request_id
+        if not request.sale_order_id:
+            raise UserError(_(
+                "Create and confirm the service request sales order before issuing spare parts."
+            ))
+        raise UserError(_(
+            "Confirm sales order %s before issuing spare parts."
+        ) % request.sale_order_id.name)
 
     @api.depends("line_ids.qty_available", "line_ids.qty_requested")
     def _compute_has_shortage(self):
@@ -247,6 +294,7 @@ class TeimSpareRequest(models.Model):
         for rec in self:
             if rec.state != "store_approved":
                 raise UserError(_("Approve the spare request before issuing parts."))
+            rec._teim_check_sale_order_before_issue()
             picking = rec.picking_id
             if not picking:
                 raise UserError(_("No stock picking linked to this request."))

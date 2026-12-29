@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_saleorder_document_teim_maintenance" inherit_id="sale.report_saleorder_document">
+        <xpath expr="//div[@name='so_total_summary']" position="before">
+            <t t-if="doc.teim_maintenance_agreement_id and doc._teim_maintenance_month_lines()">
+                <h4 class="mt-4">Monthly Breakdown</h4>
+                <table class="table table-sm table-borderless">
+                    <thead>
+                        <tr>
+                            <th>Month</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="doc._teim_maintenance_month_lines()" t-as="month_line">
+                            <td>
+                                <span t-out="month_line.name"/>
+                            </td>
+                            <td class="text-end">
+                                <span t-out="month_line.price_subtotal"
+                                      t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>Total</th>
+                            <th class="text-end">
+                                <span t-out="sum(doc._teim_maintenance_month_lines().mapped('price_subtotal'))"
+                                      t-options='{"widget": "monetary", "display_currency": doc.currency_id}'/>
+                            </th>
+                        </tr>
+                    </tbody>
+                </table>
+            </t>
+        </xpath>
+    </template>
+</odoo>

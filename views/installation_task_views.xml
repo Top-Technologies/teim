@@ -15,14 +15,17 @@
             </xpath>
             <xpath expr="//field[@name='company_id']" position="after">
                 <field name="teim_elevator_project_id" invisible="1"/>
+                <field name="teim_current_unit_id" invisible="not teim_elevator_project_id"/>
                 <field name="teim_unit_ref" invisible="not teim_elevator_project_id"/>
             </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Tasks" name="teim_tasks" invisible="not teim_elevator_project_id">
-                    <field name="task_ids">
+                    <field name="task_ids" domain="['|', ('teim_unit_id', '=', teim_current_unit_id), '&amp;', ('teim_unit_id', '=', False), ('parent_id.teim_unit_id', '=', teim_current_unit_id)]">
                         <list editable="bottom">
                             <field name="sequence" widget="handle"/>
                             <field name="name" readonly="1"/>
+                            <field name="parent_id"/>
+                            <field name="teim_unit_id"/>
                             <field name="teim_unit_ref"/>
                             <field name="teim_subcontractor_id"/>
                             <field name="user_ids" widget="many2many_avatar_user" readonly="1"/>

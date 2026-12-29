@@ -202,9 +202,22 @@ class ProjectTask(models.Model):
         for task in self:
             task.teim_labor_hours = sum(task.timesheet_ids.mapped("unit_amount"))
 
+    def _teim_inherit_parent_unit_vals(self, vals):
+        parent_id = vals.get("parent_id")
+        if not parent_id:
+            return
+        parent = self.browse(parent_id)
+        if parent.teim_unit_id and not vals.get("teim_unit_id"):
+            vals["teim_unit_id"] = parent.teim_unit_id.id
+        if parent.teim_elevator_project_id and not vals.get("teim_elevator_project_id"):
+            vals["teim_elevator_project_id"] = parent.teim_elevator_project_id.id
+        if parent.project_id and not vals.get("project_id"):
+            vals["project_id"] = parent.project_id.id
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
+            self._teim_inherit_parent_unit_vals(vals)
             if self.env.context.get("teim_territory_assignment"):
                 continue
             if not vals.get("user_ids") and vals.get("teim_elevator_project_id"):
@@ -578,6 +591,16 @@ class ProjectTask(models.Model):
         if not self.env.context.get("teim_skip_qc_gate") and self._teim_write_starts_locked_phase(vals):
             self._teim_check_quality_gate()
         result = super().write(vals)
+        if "parent_id" in vals or "teim_unit_id" in vals:
+            for task in self:
+                parent = task.parent_id
+                inherit_vals = {}
+                if parent and parent.teim_unit_id and not task.teim_unit_id:
+                    inherit_vals["teim_unit_id"] = parent.teim_unit_id.id
+                if parent and parent.teim_elevator_project_id and not task.teim_elevator_project_id:
+                    inherit_vals["teim_elevator_project_id"] = parent.teim_elevator_project_id.id
+                if inherit_vals:
+                    super(ProjectTask, task).write(inherit_vals)
         if not self.env.context.get("teim_skip_qc_gate"):
             done = self.filtered(lambda task: task._teim_task_is_done())
             rework_done = done.filtered("teim_rework_required")

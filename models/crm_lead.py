@@ -6,19 +6,103 @@ class CrmLead(models.Model):
     _inherit = "crm.lead"
 
     is_elevator_crm = fields.Boolean(string="Elevator CRM")
-    site_shaft_width = fields.Float(string="Shaft Width (mm)")
-    site_shaft_depth = fields.Float(string="Shaft Depth (mm)")
-    site_pit_depth = fields.Float(string="Pit Depth (mm)")
-    site_overhead_height = fields.Float(string="Overhead Height (mm)")
-    site_machine_room_available = fields.Boolean(string="Machine Room Available")
-    site_power_supply = fields.Char(string="Power Supply")
-    site_door_opening_width = fields.Float(string="Door Opening Width (mm)")
-    site_door_opening_height = fields.Float(string="Door Opening Height (mm)")
-    site_floor_levels = fields.Text(string="Floor Levels")
-    site_structural_requirements = fields.Text(string="Structural Requirements")
-    site_customer_requirements = fields.Text(string="Customer Requirements")
-    site_problems_constraints = fields.Text(string="Problems / Constraints")
-    site_required_modifications = fields.Text(string="Required Modifications")
+    current_site_lift_id = fields.Many2one(
+        comodel_name="teim.site.lift",
+        string="Lift Unit",
+        copy=False,
+        domain="[('lead_id', '=', id)]",
+        help="Select a lift unit to view that unit's site measurement and technical assessment.",
+    )
+    site_shaft_width = fields.Float(
+        related="current_site_lift_id.shaft_width",
+        string="Shaft Width (mm)",
+        readonly=False,
+        store=True,
+    )
+    site_shaft_depth = fields.Float(
+        related="current_site_lift_id.shaft_depth",
+        string="Shaft Depth (mm)",
+        readonly=False,
+        store=True,
+    )
+    site_pit_depth = fields.Float(
+        related="current_site_lift_id.pit_depth",
+        string="Pit Depth (mm)",
+        readonly=False,
+        store=True,
+    )
+    site_overhead_height = fields.Float(
+        related="current_site_lift_id.overhead_height",
+        string="Overhead Height (mm)",
+        readonly=False,
+        store=True,
+    )
+    site_machine_room_available = fields.Boolean(
+        related="current_site_lift_id.machine_room_available",
+        string="Machine Room Available",
+        readonly=False,
+        store=True,
+    )
+    site_power_supply = fields.Char(
+        related="current_site_lift_id.power_supply",
+        string="Power Supply",
+        readonly=False,
+        store=True,
+    )
+    site_door_opening_width = fields.Float(
+        related="current_site_lift_id.door_opening_width",
+        string="Door Opening Width (mm)",
+        readonly=False,
+        store=True,
+    )
+    site_door_opening_height = fields.Float(
+        related="current_site_lift_id.door_opening_height",
+        string="Door Opening Height (mm)",
+        readonly=False,
+        store=True,
+    )
+    site_floor_levels = fields.Text(
+        related="current_site_lift_id.floor_levels",
+        string="Floor Levels",
+        readonly=False,
+        store=True,
+    )
+    site_structural_requirements = fields.Text(
+        related="current_site_lift_id.structural_requirements",
+        string="Structural Requirements",
+        readonly=False,
+        store=True,
+    )
+    site_customer_requirements = fields.Text(
+        related="current_site_lift_id.customer_requirements",
+        string="Customer Requirements",
+        readonly=False,
+        store=True,
+    )
+    site_problems_constraints = fields.Text(
+        related="current_site_lift_id.problems_constraints",
+        string="Problems / Constraints",
+        readonly=False,
+        store=True,
+    )
+    site_required_modifications = fields.Text(
+        related="current_site_lift_id.required_modifications",
+        string="Required Modifications",
+        readonly=False,
+        store=True,
+    )
+    site_floor_to_floor_height = fields.Float(
+        related="current_site_lift_id.floor_to_floor_height",
+        string="Floor to Floor Height",
+        readonly=False,
+        store=True,
+    )
+    site_travel_height = fields.Float(
+        related="current_site_lift_id.travel_height",
+        string="Travel Height",
+        readonly=False,
+        store=True,
+    )
     site_attachment_ids = fields.Many2many(
         comodel_name="ir.attachment",
         relation="crm_lead_site_attachment_rel",
@@ -86,19 +170,16 @@ class CrmLead(models.Model):
         string="Opportunity Status",
     )
     site_elevator_category = fields.Selection(
-        selection=[
-            ("person", "Person elevator"),
-            ("bed", "Bed elevator"),
-            ("service", "Service elevator"),
-        ],
+        related="current_site_lift_id.elevator_category",
         string="Elevator Category",
+        readonly=False,
+        store=True,
     )
     site_arrangement = fields.Selection(
-        selection=[
-            ("simplex", "Simplex"),
-            ("duplex", "Duplex"),
-        ],
+        related="current_site_lift_id.arrangement",
         string="Arrangement",
+        readonly=False,
+        store=True,
     )
     site_product_line = fields.Selection(
         selection=[
@@ -108,33 +189,28 @@ class CrmLead(models.Model):
         string="Product Line",
     )
     site_shaft_construction = fields.Selection(
-        selection=[
-            ("concrete", "Concrete"),
-            ("brick", "Brick"),
-            ("steel", "Steel shaft"),
-        ],
+        related="current_site_lift_id.shaft_construction",
         string="Shaft Construction",
+        readonly=False,
+        store=True,
     )
     site_shaft_front = fields.Selection(
-        selection=[
-            ("front_open", "Front open"),
-            ("closed_cutout", "Closed with cut-out"),
-        ],
+        related="current_site_lift_id.shaft_front",
         string="Shaft Front",
+        readonly=False,
+        store=True,
     )
     site_shaft_divider = fields.Selection(
-        selection=[
-            ("wall", "Wall"),
-            ("trimmer", "Trimmer"),
-        ],
+        related="current_site_lift_id.shaft_divider",
         string="Shaft Divider",
+        readonly=False,
+        store=True,
     )
     site_door_side = fields.Selection(
-        selection=[
-            ("left", "On the left side"),
-            ("right", "On the right side"),
-        ],
+        related="current_site_lift_id.door_side",
         string="Door Side",
+        readonly=False,
+        store=True,
     )
     site_start_date = fields.Date(string="Start Date")
     site_expected_order_date = fields.Date(string="Expected Order Receipt Date")
@@ -177,49 +253,103 @@ class CrmLead(models.Model):
         string="Signed Shaft Sheet",
     )
     tech_elevator_type = fields.Many2one(
-        comodel_name="teim.elevator.type",
+        related="current_site_lift_id.tech_elevator_type",
         string="Elevator Type",
-        ondelete="restrict",
+        readonly=False,
+        store=True,
     )
     tech_brand = fields.Many2one(
-        comodel_name="teim.brand",
+        related="current_site_lift_id.tech_brand",
         string="Brand",
-        ondelete="restrict",
+        readonly=False,
+        store=True,
     )
     tech_model = fields.Many2one(
-        comodel_name="teim.elevator.model",
+        related="current_site_lift_id.tech_model",
         string="Model",
-        ondelete="restrict",
+        readonly=False,
+        store=True,
         domain="[('brand_id', '=', tech_brand)]",
     )
-    tech_capacity_kg = fields.Float(string="Capacity (kg)")
-    tech_capacity_persons = fields.Integer(string="Capacity (persons)")
-    tech_floors = fields.Integer(string="Number of Floors")
-    tech_stops = fields.Integer(string="Number of Stops")
+    tech_capacity_kg = fields.Float(
+        related="current_site_lift_id.tech_capacity_kg",
+        string="Capacity (kg)",
+        readonly=False,
+        store=True,
+    )
+    tech_capacity_persons = fields.Integer(
+        related="current_site_lift_id.tech_capacity_persons",
+        string="Capacity (persons)",
+        readonly=False,
+        store=True,
+    )
+    tech_floors = fields.Integer(
+        related="current_site_lift_id.tech_floors",
+        string="Number of Floors",
+        readonly=False,
+        store=True,
+    )
+    tech_stops = fields.Integer(
+        related="current_site_lift_id.tech_stops",
+        string="Number of Stops",
+        readonly=False,
+        store=True,
+    )
     tech_speed_ms = fields.Float(
+        related="current_site_lift_id.tech_speed_ms",
         string="Speed (m/s)",
+        readonly=False,
+        store=True,
         help="Rated speed in metres per second.",
     )
     tech_drive_type = fields.Many2one(
-        comodel_name="teim.drive.type",
+        related="current_site_lift_id.tech_drive_type",
         string="Drive Type",
-        ondelete="restrict",
+        readonly=False,
+        store=True,
     )
     tech_door_type = fields.Selection(
-        selection=[
-            ("center_open", "Center Opening"),
-            ("side_open", "Side Opening"),
-            ("telescopic", "Telescopic"),
-            ("other", "Other"),
-        ],
+        related="current_site_lift_id.tech_door_type",
         string="Door Type",
+        readonly=False,
+        store=True,
     )
-    tech_landing_doors = fields.Integer(string="Landing Doors")
-    tech_shaft_width = fields.Float(string="Shaft Width (mm)")
-    tech_shaft_depth = fields.Float(string="Shaft Depth (mm)")
-    tech_cabin_width = fields.Float(string="Cabin Width (mm)")
-    tech_cabin_depth = fields.Float(string="Cabin Depth (mm)")
-    tech_cabin_height = fields.Float(string="Cabin Height (mm)")
+    tech_landing_doors = fields.Integer(
+        related="current_site_lift_id.tech_landing_doors",
+        string="Landing Doors",
+        readonly=False,
+        store=True,
+    )
+    tech_shaft_width = fields.Float(
+        related="current_site_lift_id.tech_shaft_width",
+        string="Shaft Width (mm)",
+        readonly=False,
+        store=True,
+    )
+    tech_shaft_depth = fields.Float(
+        related="current_site_lift_id.tech_shaft_depth",
+        string="Shaft Depth (mm)",
+        readonly=False,
+        store=True,
+    )
+    tech_cabin_width = fields.Float(
+        related="current_site_lift_id.tech_cabin_width",
+        string="Cabin Width (mm)",
+        readonly=False,
+        store=True,
+    )
+    tech_cabin_depth = fields.Float(
+        related="current_site_lift_id.tech_cabin_depth",
+        string="Cabin Depth (mm)",
+        readonly=False,
+        store=True,
+    )
+    tech_cabin_height = fields.Float(
+        related="current_site_lift_id.tech_cabin_height",
+        string="Cabin Height (mm)",
+        readonly=False,
+        store=True,
+    )
     teim_purchase_order_ids = fields.One2many(
         comodel_name="purchase.order",
         inverse_name="teim_lead_id",
@@ -304,6 +434,7 @@ class CrmLead(models.Model):
                 vals["site_machine_room_available"] = vals["site_product_line"] == "mra"
         leads = super().create(vals_list)
         leads._teim_ensure_site_lifts()
+        leads._teim_ensure_current_site_lift()
         return leads
 
     def write(self, vals):
@@ -313,7 +444,16 @@ class CrmLead(models.Model):
         result = super().write(vals)
         if "site_elevator_count" in vals:
             self._teim_ensure_site_lifts()
+        self._teim_ensure_current_site_lift()
         return result
+
+    def _teim_ensure_current_site_lift(self):
+        for lead in self:
+            if lead.current_site_lift_id and lead.current_site_lift_id.lead_id == lead:
+                continue
+            first = lead.site_lift_ids.sorted("id")[:1]
+            if first:
+                super(CrmLead, lead).write({"current_site_lift_id": first.id})
 
     @api.onchange("tech_brand")
     def _onchange_tech_brand(self):
@@ -394,6 +534,7 @@ class CrmLead(models.Model):
                     "name": name,
                 })
                 existing_names.add(name)
+            lead._teim_ensure_current_site_lift()
 
     def _teim_elevator_sale_qty(self, sale):
         if not sale:
@@ -412,7 +553,7 @@ class CrmLead(models.Model):
                     "unit_index": index,
                     "unit_ref": (lift.name or "").strip() or "L%s" % index,
                     "site_lift_id": lift.id,
-                    "floors": len(lift.landing_ids) or self.tech_floors,
+                    "floors": len(lift.landing_ids) or lift.tech_floors or self.tech_floors,
                 })
             return specs
         count = self.site_elevator_count or self._teim_elevator_sale_qty(sale) or 1
@@ -521,22 +662,23 @@ class CrmLead(models.Model):
     def _teim_prepare_unit_survey_vals(self, project, unit=None):
         self.ensure_one()
         unit = unit or project.current_unit_id
+        lift = unit.site_lift_id if unit else self.current_site_lift_id
         return {
             "elevator_project_id": project.id,
             "unit_id": unit.id if unit else False,
-            "shaft_width": self.site_shaft_width,
-            "shaft_depth": self.site_shaft_depth,
-            "pit_depth": self.site_pit_depth,
-            "overhead_height": self.site_overhead_height,
-            "machine_room_available": self.site_machine_room_available,
-            "power_supply": self.site_power_supply,
-            "door_opening_width": self.site_door_opening_width,
-            "door_opening_height": self.site_door_opening_height,
-            "floor_levels": self.site_floor_levels,
-            "structural_requirements": self.site_structural_requirements,
-            "customer_requirements": self.site_customer_requirements,
-            "problems_constraints": self.site_problems_constraints,
-            "required_modifications": self.site_required_modifications,
+            "shaft_width": (lift.shaft_width if lift else False) or self.site_shaft_width,
+            "shaft_depth": (lift.shaft_depth if lift else False) or self.site_shaft_depth,
+            "pit_depth": (lift.pit_depth if lift else False) or self.site_pit_depth,
+            "overhead_height": (lift.overhead_height if lift else False) or self.site_overhead_height,
+            "machine_room_available": lift.machine_room_available if lift else self.site_machine_room_available,
+            "power_supply": (lift.power_supply if lift else False) or self.site_power_supply,
+            "door_opening_width": (lift.door_opening_width if lift else False) or self.site_door_opening_width,
+            "door_opening_height": (lift.door_opening_height if lift else False) or self.site_door_opening_height,
+            "floor_levels": (lift.floor_levels if lift else False) or self.site_floor_levels,
+            "structural_requirements": (lift.structural_requirements if lift else False) or self.site_structural_requirements,
+            "customer_requirements": (lift.customer_requirements if lift else False) or self.site_customer_requirements,
+            "problems_constraints": (lift.problems_constraints if lift else False) or self.site_problems_constraints,
+            "required_modifications": (lift.required_modifications if lift else False) or self.site_required_modifications,
             "attachment_ids": [(6, 0, self.site_attachment_ids.ids)],
         }
 
@@ -569,6 +711,7 @@ class CrmLead(models.Model):
             "site_lift_id": False,
             "floors": self.tech_floors,
         }
+        lift = self.env["teim.site.lift"].browse(first.get("site_lift_id")) if first.get("site_lift_id") else self.current_site_lift_id
         elevator_line = sale.order_line.filtered(
             lambda line: line.product_id.is_elevator and not line.display_type
         )[:1] if sale else self.env["sale.order.line"]
@@ -585,22 +728,22 @@ class CrmLead(models.Model):
             "unit_index": first["unit_index"],
             "unit_ref": first["unit_ref"],
             "site_lift_id": first.get("site_lift_id") or False,
-            "elevator_type": self.tech_elevator_type.id,
-            "brand": self.tech_brand.id,
-            "model": self.tech_model.id,
-            "landing_doors": self.tech_landing_doors,
-            "capacity_kg": self.tech_capacity_kg,
-            "capacity_persons": self.tech_capacity_persons,
-            "floors": first.get("floors") or self.tech_floors,
-            "stops": self.tech_stops,
-            "speed_ms": self.tech_speed_ms,
-            "drive_type": self.tech_drive_type.id,
-            "door_type": self.tech_door_type,
-            "shaft_width": self.tech_shaft_width or self.site_shaft_width,
-            "shaft_depth": self.tech_shaft_depth or self.site_shaft_depth,
-            "cabin_width": self.tech_cabin_width,
-            "cabin_depth": self.tech_cabin_depth,
-            "cabin_height": self.tech_cabin_height,
+            "elevator_type": (lift.tech_elevator_type or self.tech_elevator_type).id,
+            "brand": (lift.tech_brand or self.tech_brand).id,
+            "model": (lift.tech_model or self.tech_model).id,
+            "landing_doors": lift.tech_landing_doors or self.tech_landing_doors,
+            "capacity_kg": lift.tech_capacity_kg or self.tech_capacity_kg,
+            "capacity_persons": lift.tech_capacity_persons or self.tech_capacity_persons,
+            "floors": first.get("floors") or lift.tech_floors or self.tech_floors,
+            "stops": lift.tech_stops or self.tech_stops,
+            "speed_ms": lift.tech_speed_ms or self.tech_speed_ms,
+            "drive_type": (lift.tech_drive_type or self.tech_drive_type).id,
+            "door_type": lift.tech_door_type or self.tech_door_type,
+            "shaft_width": lift.tech_shaft_width or lift.shaft_width or self.tech_shaft_width or self.site_shaft_width,
+            "shaft_depth": lift.tech_shaft_depth or lift.shaft_depth or self.tech_shaft_depth or self.site_shaft_depth,
+            "cabin_width": lift.tech_cabin_width or self.tech_cabin_width,
+            "cabin_depth": lift.tech_cabin_depth or self.tech_cabin_depth,
+            "cabin_height": lift.tech_cabin_height or self.tech_cabin_height,
             "ex_work_date": sale.ex_work_date if sale else False,
         }
 

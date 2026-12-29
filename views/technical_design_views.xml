@@ -8,6 +8,7 @@
             <list>
                 <field name="name"/>
                 <field name="elevator_project_id"/>
+                <field name="unit_id"/>
                 <field name="partner_id"/>
                 <field name="engineer_id"/>
                 <field name="state" widget="badge"/>
@@ -37,6 +38,7 @@
                         <group>
                             <field name="name" readonly="1"/>
                             <field name="elevator_project_id"/>
+                            <field name="unit_id" domain="[('project_id', '=', elevator_project_id)]"/>
                             <field name="partner_id"/>
                             <field name="engineer_id"/>
                         </group>

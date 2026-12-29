@@ -559,6 +559,11 @@ class TeimElevatorProject(models.Model):
         inverse_name="teim_elevator_project_id",
         string="Installation Projects",
     )
+    installation_task_ids = fields.Many2many(
+        comodel_name="project.task",
+        string="Installation Tasks",
+        compute="_compute_installation_task_ids",
+    )
     bom_line_ids = fields.One2many(
         comodel_name="teim.elevator.bom.line",
         inverse_name="elevator_project_id",
@@ -588,6 +593,12 @@ class TeimElevatorProject(models.Model):
         comodel_name="teim.service.request",
         inverse_name="elevator_project_id",
         string="Service Requests",
+    )
+    below_5000_service_request_ids = fields.One2many(
+        comodel_name="teim.service.request",
+        inverse_name="elevator_project_id",
+        string="Below 5,000 Service Requests",
+        domain=[("is_below_5000", "=", True)],
     )
     monthly_service_task_ids = fields.One2many(
         comodel_name="project.task",
@@ -2341,19 +2352,47 @@ class TeimElevatorProject(models.Model):
     def _teim_recompute_invoiced_revenue(self):
         self.invalidate_recordset(["invoiced_revenue", "actual_profit", "gross_margin"])
 
+    def _teim_task_matches_unit(self, task, unit):
+        if not unit:
+            return True
+        if task.teim_unit_id == unit:
+            return True
+        parent = task.parent_id
+        return bool(parent and parent.teim_unit_id == unit)
+
+    def _teim_unit_installation_tasks(self):
+        self.ensure_one()
+        tasks = self.env["project.task"].search([
+            ("project_id", "in", self.installation_project_ids.ids),
+            ("is_closed", "=", False),
+        ])
+        unit = self.current_unit_id
+        if unit:
+            tasks = tasks.filtered(lambda task: self._teim_task_matches_unit(task, unit))
+        return tasks
+
+    @api.depends(
+        "installation_project_ids.task_ids",
+        "installation_project_ids.task_ids.teim_unit_id",
+        "installation_project_ids.task_ids.parent_id",
+        "installation_project_ids.task_ids.parent_id.teim_unit_id",
+        "current_unit_id",
+    )
+    def _compute_installation_task_ids(self):
+        for project in self:
+            project.installation_task_ids = project._teim_unit_installation_tasks()
+
     @api.depends(
         "current_unit_id",
         "installation_project_ids.task_ids.stage_id",
         "installation_project_ids.task_ids.teim_progress",
         "installation_project_ids.task_ids.teim_unit_id",
+        "installation_project_ids.task_ids.parent_id",
+        "installation_project_ids.task_ids.parent_id.teim_unit_id",
     )
     def _compute_installation_progress(self):
         for project in self:
-            tasks = project.installation_project_ids.task_ids
-            if project.current_unit_id:
-                tasks = tasks.filtered(
-                    lambda task: not task.teim_unit_id or task.teim_unit_id == project.current_unit_id
-                )
+            tasks = project._teim_unit_installation_tasks()
             if tasks:
                 project.installation_progress = sum(tasks.mapped("teim_progress")) / len(tasks)
             else:
@@ -2619,6 +2658,35 @@ class TeimElevatorProject(models.Model):
                 ("unit_project_ids", "in", self.id),
             ],
             "context": {"default_elevator_project_id": self.id},
+        }
+
+    def action_convert_below_5000_to_agreement_so(self):
+        self.ensure_one()
+        pending = self.below_5000_service_request_ids.filtered(
+            lambda req: not req.below_5000_converted
+        )
+        if not pending:
+            raise UserError(_("There are no below-5,000 service requests waiting to convert."))
+        agreement = self.maintenance_agreement_id
+        if not agreement:
+            raise UserError(_("Receive a maintenance agreement before converting below-5,000 service requests."))
+        wizard = self.env["teim.below5000.convert.wizard"].create({
+            "elevator_project_id": self.id,
+            "line_ids": [
+                (0, 0, {
+                    "service_request_id": req.id,
+                    "include": True,
+                })
+                for req in pending
+            ],
+        })
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Convert to Maintenance Agreement Quotation"),
+            "res_model": "teim.below5000.convert.wizard",
+            "res_id": wizard.id,
+            "view_mode": "form",
+            "target": "new",
         }
 
     def action_view_service_requests(self):

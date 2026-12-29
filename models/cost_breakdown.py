@@ -362,14 +362,24 @@ class CrmLead(models.Model):
             lead.eb_unit_count = len(lead.eb_unit_line_ids)
             lead.eb_total_stops = sum(lead.eb_unit_line_ids.mapped("floors"))
 
-    def _teim_default_unit_commands(self, unit_count=None, floors=None):
+    def _teim_default_unit_capacity(self, lift=None):
+        self.ensure_one()
+        if lift and lift.tech_capacity_kg:
+            return "%sKG" % int(lift.tech_capacity_kg)
+        if self.tech_capacity_kg:
+            return "%sKG" % int(self.tech_capacity_kg)
+        return self.eb_capacity or "800KG"
+
+    def _teim_default_unit_commands(self, unit_count=None, floors=None, capacity=None):
         count = unit_count or 3
         floor_count = floors or 12
+        unit_capacity = capacity or "800KG"
         return [
             (0, 0, {
                 "sequence": (index + 1) * 10,
                 "name": "Unit %s" % (index + 1),
                 "floors": floor_count,
+                "capacity": unit_capacity,
             })
             for index in range(count)
         ]
@@ -378,18 +388,24 @@ class CrmLead(models.Model):
         Unit = self.env["teim.elevator.breakdown.unit"]
         for lead in self:
             if lead.eb_unit_line_ids:
+                missing_capacity = lead.eb_unit_line_ids.filtered(lambda unit: not unit.capacity)
+                if missing_capacity:
+                    missing_capacity.write({"capacity": lead._teim_default_unit_capacity()})
                 continue
-            count = lead.site_elevator_count or 3
+            lifts = lead.site_lift_ids.sorted("id")
+            count = len(lifts) or lead.site_elevator_count or 3
             floors = lead.tech_floors or 12
-            Unit.create([
-                {
+            values_list = []
+            for index in range(count):
+                lift = lifts[index] if index < len(lifts) else self.env["teim.site.lift"]
+                values_list.append({
                     "lead_id": lead.id,
                     "sequence": (index + 1) * 10,
                     "name": "Unit %s" % (index + 1),
-                    "floors": floors,
-                }
-                for index in range(count)
-            ])
+                    "floors": (len(lift.landing_ids) or lift.tech_floors or floors) if lift else floors,
+                    "capacity": lead._teim_default_unit_capacity(lift if lift else None),
+                })
+            Unit.create(values_list)
 
     @api.model
     def default_get(self, fields_list):
@@ -402,6 +418,7 @@ class CrmLead(models.Model):
                 values["eb_unit_line_ids"] = self._teim_default_unit_commands(
                     values.get("site_elevator_count") or self.env.context.get("default_site_elevator_count"),
                     values.get("tech_floors") or self.env.context.get("default_tech_floors"),
+                    values.get("eb_capacity") or self.env.context.get("default_eb_capacity") or "800KG",
                 )
         return values
 
@@ -413,6 +430,7 @@ class CrmLead(models.Model):
             vals["eb_unit_line_ids"] = self._teim_default_unit_commands(
                 vals.get("site_elevator_count"),
                 vals.get("tech_floors"),
+                vals.get("eb_capacity") or "800KG",
             )
         return vals
 

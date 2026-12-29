@@ -733,8 +733,8 @@ class TeimElevatorProjectDashboard(models.Model):
             ("create_date", ">=", start),
             ("create_date", "<", end),
         ]
-        labels = dict(Service._fields["state"].selection)
-        type_labels = dict(Service._fields["request_type"].selection)
+        labels = dict(Service._fields["state"]._description_selection(Service.env))
+        type_labels = dict(Service._fields["request_type"]._description_selection(Service.env))
         by_state = [{
             "key": state or "unset",
             "label": labels.get(state, _("Unset")),
@@ -1077,7 +1077,8 @@ class TeimElevatorProjectDashboard(models.Model):
                 ("company_id", "in", company_ids),
                 ("state", "=", "submitted"),
             ], limit=4)
-            survey_labels = dict(self.env["teim.site.survey"]._fields["state"].selection)
+            Survey = self.env["teim.site.survey"]
+            survey_labels = dict(Survey._fields["state"]._description_selection(Survey.env))
             for survey in surveys:
                 items.append(self._teim_attention_item(
                     key=f"survey-{survey.id}",
@@ -1116,7 +1117,8 @@ class TeimElevatorProjectDashboard(models.Model):
                 ("company_id", "in", company_ids),
                 ("state", "in", ("failed", "re_test", "testing")),
             ], order="state asc, id desc", limit=4)
-            cert_labels = dict(self.env["teim.commissioning.certificate"]._fields["state"].selection)
+            Certificate = self.env["teim.commissioning.certificate"]
+            cert_labels = dict(Certificate._fields["state"]._description_selection(Certificate.env))
             for certificate in certificates:
                 items.append(self._teim_attention_item(
                     key=f"cert-{certificate.id}",
@@ -1162,7 +1164,7 @@ class TeimElevatorProjectDashboard(models.Model):
                     title=_("Forced repair after a failed inspection"),
                     reference=request.name,
                     project=request.elevator_project_id.name or "",
-                    status=dict(request._fields["state"].selection).get(request.state, request.state),
+                    status=dict(request._fields["state"]._description_selection(request.env)).get(request.state, request.state),
                     owner=request.assigned_user_id.name or "",
                     deadline=False,
                     overdue=False,

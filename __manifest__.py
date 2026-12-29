@@ -1,6 +1,6 @@
 {
     "name": "Tana Elevator Installation Management",
-    "version": "19.0.2.75.36",
+    "version": "19.0.2.75.43",
     "category": "Services/Project",
     "summary": "End-to-end elevator installation lifecycle with per-project profitability",
     "description": """
@@ -19,7 +19,7 @@ Manages elevator projects from installation through warranty:
 - Maintenance equipment with serial, site, location, customer, and a 24-month warranty from the end-of-production date
 - Monthly preventive maintenance work orders, repeating every 1 month
 - Monthly maintenance visits scheduled by territory, with Field Service clock-in, checklist, and clock-out
-- Maintenance agreements create a sales order for the full term, active only after signature and payment
+- Maintenance agreements create a sales quotation for the full term and stay in quotation until confirmed in Sales
 - Month-23 alert: 30 days before warranty expiry, the Sales Team Leader receives a CRM activity, a Month 23 Alert tag, and a draft maintenance sales quotation
 - Final milestone invoice must be posted and paid before handover
 - A failed SIAS / CPSI audit takes the elevator out of service and raises an urgent spare-parts request
@@ -69,6 +69,7 @@ Manages elevator projects from installation through warranty:
         "wizard/task_timer_pause_wizard_views.xml",
         "wizard/quality_fail_rework_wizard_views.xml",
         "wizard/spare_return_wizard_views.xml",
+        "wizard/below_5000_convert_wizard_views.xml",
         "views/product_template_views.xml",
         "views/sale_order_views.xml",
         "views/order_document_views.xml",
@@ -101,6 +102,7 @@ Manages elevator projects from installation through warranty:
         "reports/commissioning_certificate_report.xml",
         "reports/handover_certificate_report.xml",
         "reports/warranty_profitability_reports.xml",
+        "reports/sale_order_maintenance_report.xml",
     ],
     "assets": {
         "web.assets_backend": [
@@ -109,6 +111,7 @@ Manages elevator projects from installation through warranty:
             "teim/static/src/xml/teim_dashboard.xml",
             "teim/static/src/xml/signature_field.xml",
             "teim/static/src/js/site_map_field.js",
+            "teim/static/src/js/unit_task_tab.js",
             "teim/static/src/xml/site_map_field.xml",
             "teim/static/src/scss/site_map_field.scss",
             "teim/static/src/scss/cost_breakdown.scss",
