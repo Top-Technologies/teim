@@ -15,6 +15,10 @@ class ProjectProject(models.Model):
         string="Lift Units",
         store=True,
     )
+    teim_current_unit_id = fields.Many2one(
+        related="teim_elevator_project_id.current_unit_id",
+        string="Lift Unit",
+    )
     teim_installation_group = fields.Selection(
         selection=[
             ("site", "Site preparation"),

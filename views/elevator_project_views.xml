@@ -237,14 +237,53 @@
                                 </list>
                             </field>
                         </page>
+                        <page string="Tasks" name="tasks">
+                            <div class="mb-2" invisible="not current_unit_id">
+                                <strong><field name="unit_ref" nolabel="1" readonly="1"/></strong>
+                            </div>
+                            <field name="installation_task_ids" readonly="1">
+                                <list create="false" delete="false">
+                                    <field name="name"/>
+                                    <field name="parent_id"/>
+                                    <field name="teim_unit_id"/>
+                                    <field name="project_id"/>
+                                    <field name="user_ids" widget="many2many_avatar_user"/>
+                                    <field name="stage_id"/>
+                                    <field name="teim_progress" widget="progressbar"/>
+                                </list>
+                            </field>
+                        </page>
                         <page string="Commissioning" name="commissioning">
-                            <field name="commissioning_certificate_ids" domain="[('unit_id', 'in', [current_unit_id, False])]">
+                            <div class="mb-2" invisible="not current_unit_id">
+                                <strong><field name="unit_ref" nolabel="1" readonly="1"/></strong>
+                            </div>
+                            <field name="commissioning_certificate_ids" domain="[('unit_id', '=', current_unit_id)]">
                                 <list>
                                     <field name="name"/>
                                     <field name="unit_id"/>
                                     <field name="round"/>
                                     <field name="test_date"/>
                                     <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Below 5,000" name="below_5000">
+                            <button name="action_convert_below_5000_to_agreement_so" type="object"
+                                    string="Convert to Maintenance Agreement Quotation"
+                                    class="btn-primary mb-2"
+                                    groups="teim.teim_group_sales,teim.teim_group_pm,teim.teim_group_manager"/>
+                            <field name="below_5000_service_request_ids" readonly="1">
+                                <list create="false" delete="false">
+                                    <field name="name"/>
+                                    <field name="unit_id"/>
+                                    <field name="request_type"/>
+                                    <field name="other_cost"/>
+                                    <field name="billable_amount" sum="Total"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="sale_order_id"/>
+                                    <field name="below_5000_converted"/>
+                                    <field name="below_5000_invoiced"/>
                                 </list>
                             </field>
                         </page>

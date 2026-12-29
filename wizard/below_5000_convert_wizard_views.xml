@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="teim_below5000_convert_wizard_form" model="ir.ui.view">
+        <field name="name">teim.below5000.convert.wizard.form</field>
+        <field name="model">teim.below5000.convert.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Convert to Maintenance Agreement Quotation">
+                <field name="elevator_project_id" readonly="1"/>
+                <field name="line_ids">
+                    <list editable="bottom" create="false" delete="false">
+                        <field name="include"/>
+                        <field name="service_request_id"/>
+                        <field name="unit_id"/>
+                        <field name="request_type"/>
+                        <field name="billable_amount"/>
+                        <field name="currency_id" column_invisible="1"/>
+                        <field name="state"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_convert" string="Convert to Maintenance Agreement Quotation"
+                            type="object" class="btn-primary"/>
+                    <button string="Discard" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

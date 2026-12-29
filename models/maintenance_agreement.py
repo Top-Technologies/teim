@@ -151,7 +151,7 @@ class TeimMaintenanceAgreement(models.Model):
     )
     sale_order_id = fields.Many2one(
         comodel_name="sale.order",
-        string="Sales Order",
+        string="Quotation",
         copy=False,
         readonly=True,
         index=True,
@@ -200,7 +200,7 @@ class TeimMaintenanceAgreement(models.Model):
             ("sale", "Sales Order"),
             ("cancel", "Cancelled"),
         ],
-        string="Sales Order Status",
+        string="Quotation Status",
         compute="_compute_sale_order_status",
     )
     invoice_count = fields.Integer(compute="_compute_invoice_count")
@@ -215,12 +215,15 @@ class TeimMaintenanceAgreement(models.Model):
         agreements = super().create(vals_list)
         agreements._teim_sync_unit_projects()
         agreements._check_one_open_agreement()
+        agreements._teim_ensure_quotation()
         return agreements
 
     def write(self, vals):
         result = super().write(vals)
         if "elevator_project_id" in vals:
             self._teim_sync_unit_projects()
+        if {"partner_id", "elevator_project_id"} & set(vals):
+            self._teim_ensure_quotation()
         if {"fee", "unit_count", "duration_months"} & set(vals):
             self._teim_sync_draft_sale_line()
         return result
@@ -250,26 +253,59 @@ class TeimMaintenanceAgreement(models.Model):
                     if project_vals:
                         project.write(project_vals)
 
+    def _teim_month_line_commands(self, start=None):
+        self.ensure_one()
+        product = self.env.ref("teim.product_elevator_maintenance").product_variant_id
+        start = start or self.start_date or fields.Date.context_today(self)
+        discount = TERM_DISCOUNTS.get(self.duration_months, 0.0)
+        units = self.unit_count or 1
+        commands = [Command.create({
+            "display_type": "line_section",
+            "name": _("Monthly Maintenance"),
+        })]
+        for index in range(self.duration_months or 0):
+            month_date = start + relativedelta(months=index)
+            commands.append(Command.create({
+                "product_id": product.id,
+                "product_uom_qty": units,
+                "price_unit": self.fee,
+                "discount": discount,
+                "name": month_date.strftime("%B %Y"),
+                "teim_maintenance_month": month_date.replace(day=1),
+            }))
+        commands.append(Command.create({
+            "display_type": "line_note",
+            "name": _("Total: %(months)s months") % {"months": self.duration_months or 0},
+        }))
+        return commands
+
+    def _teim_rebuild_month_lines(self, order):
+        self.ensure_one()
+        product = self.env.ref("teim.product_elevator_maintenance").product_variant_id
+        maintenance_lines = order.order_line.filtered(
+            lambda line: (
+                line.teim_maintenance_month
+                or (line.display_type == "line_section" and line.name == _("Monthly Maintenance"))
+                or (line.display_type == "line_note" and (line.name or "").startswith(_("Total:")))
+                or (
+                    not line.display_type
+                    and not line.teim_service_request_id
+                    and line.product_id == product
+                )
+            )
+        )
+        if maintenance_lines:
+            maintenance_lines.with_context(teim_skip_subscription_gate=True).unlink()
+        order.with_context(teim_skip_subscription_gate=True).write({
+            "order_line": self._teim_month_line_commands(self.start_date),
+        })
+
     def _teim_sync_draft_sale_line(self):
         for agreement in self:
             order = agreement.sale_order_id
             if not order or order.state not in ("draft", "sent"):
                 continue
-            line = order.order_line.filtered(lambda item: not item.display_type)[:1]
-            if not line:
-                continue
-            units = agreement.unit_count or 1
-            quantity = (agreement.duration_months or 0) * units
-            discount = TERM_DISCOUNTS.get(agreement.duration_months, 0.0)
-            line_vals = {}
-            if line.currency_id.compare_amounts(line.price_unit, agreement.fee) != 0:
-                line_vals["price_unit"] = agreement.fee
-            if line.discount != discount:
-                line_vals["discount"] = discount
-            if line.product_uom_qty != quantity:
-                line_vals["product_uom_qty"] = quantity
-            if line_vals:
-                line.write(line_vals)
+            agreement._teim_rebuild_month_lines(order)
 
     @api.depends("unit_project_ids", "elevator_project_id", "state")
     def _compute_unit_count(self):
@@ -401,21 +437,17 @@ class TeimMaintenanceAgreement(models.Model):
         return self.action_confirm_sale_order()
 
     def action_confirm_sale_order(self):
-        """Create and confirm the term sales order, then wait for signature and payment."""
-        for agreement in self:
-            if agreement.state == "active":
-                continue
-            if not agreement.partner_id:
-                raise UserError(_("Set the customer before confirming the maintenance agreement."))
-            if agreement.currency_id.is_zero(agreement.fee):
-                raise UserError(_("Set the monthly maintenance fee per unit before confirming."))
-            if agreement.sale_order_id:
-                agreement._teim_sync_draft_sale_line()
-            order = agreement.sale_order_id or agreement._teim_create_sale_order()
-            if order.state in ("draft", "sent"):
-                order.with_context(teim_defer_subscription_gate=True).action_confirm()
-            order._teim_apply_maintenance_gate()
-        return True
+        """Keep the maintenance document as a quotation. Do not confirm or invoice it."""
+        return self.action_create_quotation()
+
+    def action_create_quotation(self):
+        self.ensure_one()
+        if not self.partner_id:
+            raise UserError(_("Set the customer before creating the maintenance quotation."))
+        self._teim_ensure_quotation()
+        if self.sale_order_id:
+            self._teim_sync_draft_sale_line()
+        return self.action_view_sale_order()
 
     def action_contract_signed(self):
         self.ensure_one()
@@ -446,9 +478,11 @@ class TeimMaintenanceAgreement(models.Model):
 
     def action_view_sale_order(self):
         self.ensure_one()
+        if not self.sale_order_id:
+            raise UserError(_("No quotation is linked to this maintenance agreement."))
         return {
             "type": "ir.actions.act_window",
-            "name": _("Sales Order"),
+            "name": _("Quotation"),
             "res_model": "sale.order",
             "res_id": self.sale_order_id.id,
             "view_mode": "form",
@@ -476,6 +510,12 @@ class TeimMaintenanceAgreement(models.Model):
     def _teim_create_subscription(self, start=None):
         return self._teim_create_sale_order(start=start)
 
+    def _teim_ensure_quotation(self):
+        for agreement in self:
+            if agreement.sale_order_id or not agreement.partner_id:
+                continue
+            agreement._teim_create_sale_order()
+
     def _teim_create_sale_order(self, start=None):
         self.ensure_one()
         product = self.env.ref("teim.product_elevator_maintenance").product_variant_id
@@ -487,38 +527,19 @@ class TeimMaintenanceAgreement(models.Model):
             if self.elevator_project_id
             else self.partner_id.name
         )
-        discount = TERM_DISCOUNTS.get(self.duration_months, 0.0)
-        units = self.unit_count or 1
-        quantity = (self.duration_months or 0) * units
         order = self.env["sale.order"].sudo().create({
             "partner_id": self.partner_id.id,
             "company_id": self.company_id.id,
             "origin": self.name,
             "teim_maintenance_agreement_id": self.id,
-            "order_line": [Command.create({
-                "product_id": product.id,
-                "product_uom_qty": quantity,
-                "price_unit": self.fee,
-                "discount": discount,
-                "name": _("%(product)s — %(site)s (%(units)s units, %(months)s months)") % {
-                    "product": product.display_name,
-                    "site": site_label,
-                    "units": units,
-                    "months": self.duration_months,
-                },
-            })],
+            "note": _("%(product)s — %(site)s (%(units)s units, %(months)s months)") % {
+                "product": product.display_name,
+                "site": site_label,
+                "units": self.unit_count or 1,
+                "months": self.duration_months,
+            },
+            "order_line": self._teim_month_line_commands(start),
         })
-        line = order.order_line.filtered(lambda item: not item.display_type)[:1]
-        if line:
-            line_vals = {}
-            if line.currency_id.compare_amounts(line.price_unit, self.fee) != 0:
-                line_vals["price_unit"] = self.fee
-            if line.discount != discount:
-                line_vals["discount"] = discount
-            if line.product_uom_qty != quantity:
-                line_vals["product_uom_qty"] = quantity
-            if line_vals:
-                line.write(line_vals)
         self.sale_order_id = order.id
         self.start_date = start
         self.end_date = end
@@ -633,7 +654,6 @@ class TeimMaintenanceAgreement(models.Model):
             if order.is_subscription and order.subscription_state in ("5_renewed", "6_churn"):
                 continue
             agreement._teim_ensure_term()
-            agreement._teim_ensure_first_invoice()
             if agreement._teim_ready_for_maintenance():
                 agreement._teim_mark_active()
             else:
@@ -659,8 +679,8 @@ class TeimMaintenanceAgreement(models.Model):
             return
         self.message_post(
             body=_(
-                "Sales order %(order)s is waiting. Maintenance starts "
-                "after the agreement is signed and the invoice is paid."
+                "Quotation %(order)s is waiting. Maintenance starts "
+                "after the quotation is confirmed, the agreement is signed, and the invoice is paid."
             ) % {"order": order.display_name},
             subtype_xmlid="mail.mt_note",
         )

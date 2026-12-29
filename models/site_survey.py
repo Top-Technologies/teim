@@ -27,6 +27,7 @@ class TeimSiteSurvey(models.Model):
         string="Lift Unit",
         ondelete="cascade",
         index=True,
+        required=True,
     )
     partner_id = fields.Many2one(
         related="elevator_project_id.partner_id",
@@ -95,8 +96,9 @@ class TeimSiteSurvey(models.Model):
         for vals in vals_list:
             if not vals.get("unit_id") and vals.get("elevator_project_id"):
                 project = self.env["teim.elevator.project"].browse(vals["elevator_project_id"])
-                if project.current_unit_id:
-                    vals["unit_id"] = project.current_unit_id.id
+                unit = project.current_unit_id or project.unit_ids[:1]
+                if unit:
+                    vals["unit_id"] = unit.id
         surveys = super().create(vals_list)
         for survey in surveys:
             if survey.unit_id:

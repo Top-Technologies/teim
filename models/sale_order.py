@@ -1,6 +1,7 @@
 import re
 
 from odoo import api, fields, models, _
+from odoo.tools.misc import formatLang
 
 
 class SaleOrder(models.Model):
@@ -40,6 +41,14 @@ class SaleOrder(models.Model):
         compute="_compute_teim_missing_sale_documents",
         string="Missing Order Documents",
     )
+    teim_has_maintenance_months = fields.Boolean(
+        compute="_compute_teim_maintenance_breakdown",
+    )
+    teim_maintenance_breakdown = fields.Html(
+        string="Monthly Breakdown",
+        compute="_compute_teim_maintenance_breakdown",
+        sanitize=False,
+    )
 
     @api.depends("teim_elevator_project_ids")
     def _compute_teim_elevator_project_count(self):
@@ -68,6 +77,42 @@ class SaleOrder(models.Model):
                 continue
             missing = order._teim_missing_sale_documents()
             order.teim_missing_sale_documents = ", ".join(missing)
+
+    @api.depends(
+        "order_line.teim_maintenance_month",
+        "order_line.price_subtotal",
+        "order_line.display_type",
+        "currency_id",
+    )
+    def _compute_teim_maintenance_breakdown(self):
+        for order in self:
+            lines = order.order_line.filtered(lambda line: line.teim_maintenance_month and not line.display_type)
+            order.teim_has_maintenance_months = bool(lines)
+            if not lines:
+                order.teim_maintenance_breakdown = False
+                continue
+            rows = []
+            for line in lines.sorted(lambda item: item.teim_maintenance_month or fields.Date.today()):
+                month_label = line.teim_maintenance_month.strftime("%B %Y") if line.teim_maintenance_month else (line.name or "")
+                rows.append(
+                    "<tr><td>%s</td><td class='text-end'>%s</td></tr>"
+                    % (month_label, formatLang(order.env, line.price_subtotal, currency_obj=order.currency_id))
+                )
+            total = sum(lines.mapped("price_subtotal"))
+            rows.append(
+                "<tr><th>Total</th><th class='text-end'>%s</th></tr>"
+                % formatLang(order.env, total, currency_obj=order.currency_id)
+            )
+            order.teim_maintenance_breakdown = (
+                "<table class='table table-sm o_teim_month_breakdown'><thead><tr><th>Month</th><th class='text-end'>Amount</th></tr></thead><tbody>%s</tbody></table>"
+                % "".join(rows)
+            )
+
+    def _teim_maintenance_month_lines(self):
+        self.ensure_one()
+        return self.order_line.filtered(lambda line: line.teim_maintenance_month and not line.display_type).sorted(
+            lambda line: line.teim_maintenance_month
+        )
 
     def _teim_elevator_channel_vals(self, vals):
         opportunity = self.env["crm.lead"].browse(vals.get("opportunity_id")) if vals.get("opportunity_id") else self.env["crm.lead"]
@@ -410,4 +455,9 @@ class SaleOrderLine(models.Model):
         copy=False,
         index=True,
         ondelete="set null",
+    )
+    teim_maintenance_month = fields.Date(
+        string="Maintenance Month",
+        copy=False,
+        index=True,
     )

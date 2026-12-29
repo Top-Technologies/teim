@@ -35,8 +35,8 @@
         <field name="arch" type="xml">
             <form>
                 <header>
-                    <button name="action_confirm_sale_order" type="object"
-                            string="Confirm Sales Order"
+                    <button name="action_create_quotation" type="object"
+                            string="Open Quotation"
                             class="btn-primary"
                             invisible="state != 'received'"/>
                     <button name="action_contract_signed" type="object"
@@ -58,7 +58,7 @@
                                 class="oe_stat_button" icon="fa-shopping-cart"
                                 invisible="not sale_order_id">
                             <div class="o_stat_info">
-                                <span class="o_stat_text">Sales Order</span>
+                                <span class="o_stat_text">Quotation</span>
                             </div>
                         </button>
                         <button name="action_view_invoices" type="object"
@@ -98,7 +98,7 @@
                             <field name="amount_total"/>
                             <field name="extension_count" invisible="1"/>
                         </group>
-                        <group string="Sales Order">
+                        <group string="Quotation">
                             <field name="sale_order_id"/>
                             <field name="sale_order_status"/>
                             <field name="contract_signed"/>

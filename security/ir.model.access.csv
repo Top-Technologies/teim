@@ -68,6 +68,13 @@ access_teim_service_request_tech,teim.service.request.tech,model_teim_service_re
 access_teim_service_request_pm,teim.service.request.pm,model_teim_service_request,teim_group_pm,1,1,1,1
 access_teim_service_request_mgr,teim.service.request.mgr,model_teim_service_request,teim_group_manager,1,1,1,1
 access_teim_service_request_helpdesk,teim.service.request.helpdesk,model_teim_service_request,helpdesk.group_helpdesk_user,1,0,0,0
+access_teim_service_request_sales,teim.service.request.sales,model_teim_service_request,teim_group_sales,1,1,0,0
+access_teim_below5000_convert_wizard_sales,teim.below5000.convert.wizard.sales,model_teim_below5000_convert_wizard,teim_group_sales,1,1,1,1
+access_teim_below5000_convert_wizard_pm,teim.below5000.convert.wizard.pm,model_teim_below5000_convert_wizard,teim_group_pm,1,1,1,1
+access_teim_below5000_convert_wizard_mgr,teim.below5000.convert.wizard.mgr,model_teim_below5000_convert_wizard,teim_group_manager,1,1,1,1
+access_teim_below5000_convert_wizard_line_sales,teim.below5000.convert.wizard.line.sales,model_teim_below5000_convert_wizard_line,teim_group_sales,1,1,1,1
+access_teim_below5000_convert_wizard_line_pm,teim.below5000.convert.wizard.line.pm,model_teim_below5000_convert_wizard_line,teim_group_pm,1,1,1,1
+access_teim_below5000_convert_wizard_line_mgr,teim.below5000.convert.wizard.line.mgr,model_teim_below5000_convert_wizard_line,teim_group_manager,1,1,1,1
 access_teim_handover_mgr,teim.handover.mgr,model_teim_handover,teim_group_manager,1,1,1,1
 access_teim_commissioning_mgr,teim.commissioning.certificate.mgr,model_teim_commissioning_certificate,teim_group_manager,1,1,1,1
 access_teim_checklist_template_item_pm,teim.checklist.template.item.pm,model_teim_checklist_template_item,teim_group_pm,1,0,0,0

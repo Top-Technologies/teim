@@ -51,6 +51,14 @@ def _text(value):
     return str(value).strip()
 
 
+def _selection_label(record, field_name):
+    value = record[field_name]
+    if not value:
+        return ""
+    field = record._fields[field_name]
+    return dict(field._description_selection(record.env)).get(value) or ""
+
+
 class TeimLiftOffer(models.Model):
     _name = "teim.lift.offer"
     _description = "Lift Quotation Offer"
@@ -122,6 +130,20 @@ class TeimLiftOffer(models.Model):
     lock_exchange_date = fields.Boolean()
     exchange_rate = fields.Float(string="USD 1 = Birr")
     lock_exchange_rate = fields.Boolean()
+    pay_material_etb = fields.Float(string="100% Material + Insurance + Banking")
+    lock_pay_material_etb = fields.Boolean()
+    pay_material_vat_etb = fields.Float(string="Material Payment VAT")
+    lock_pay_material_vat_etb = fields.Boolean()
+    pay_material_total_etb = fields.Float(string="Total Material Payment")
+    lock_pay_material_total_etb = fields.Boolean()
+    pay_freight_etb = fields.Float(string="100% Freight, Custom and Transportation")
+    lock_pay_freight_etb = fields.Boolean()
+    pay_freight_vat_etb = fields.Float(string="Freight Payment VAT")
+    lock_pay_freight_vat_etb = fields.Boolean()
+    pay_freight_total_etb = fields.Float(string="Total Freight Payment")
+    lock_pay_freight_total_etb = fields.Boolean()
+    pay_material_site_etb = fields.Float(string="Total Material up to Site")
+    lock_pay_material_site_etb = fields.Boolean()
     pay_install_1_etb = fields.Float(string="50% Installation")
     lock_pay_install_1_etb = fields.Boolean()
     pay_install_1_vat_etb = fields.Float(string="50% Installation VAT")
@@ -256,6 +278,13 @@ class TeimLiftOffer(models.Model):
             "grand_total_etb": (lead.eb_grand_total_etb or 0.0, True),
             "exchange_date": (exchange_date, _filled(exchange_date)),
             "exchange_rate": (lead.eb_exchange_rate or 0.0, True),
+            "pay_material_etb": (lead.eb_pay_material_etb or 0.0, True),
+            "pay_material_vat_etb": (lead.eb_pay_material_vat_etb or 0.0, True),
+            "pay_material_total_etb": (lead.eb_pay_material_total_etb or 0.0, True),
+            "pay_freight_etb": (lead.eb_pay_freight_etb or 0.0, True),
+            "pay_freight_vat_etb": (lead.eb_pay_freight_vat_etb or 0.0, True),
+            "pay_freight_total_etb": (lead.eb_pay_freight_total_etb or 0.0, True),
+            "pay_material_site_etb": (lead.eb_pay_material_site_etb or 0.0, True),
             "pay_install_1_etb": (lead.eb_pay_install_1_etb or 0.0, True),
             "pay_install_1_vat_etb": (lead.eb_pay_install_1_vat_etb or 0.0, True),
             "pay_install_2_etb": (lead.eb_pay_install_2_etb or 0.0, True),
@@ -279,7 +308,7 @@ class TeimLiftOffer(models.Model):
 
     def _supply_title(self, lead, count):
         word = NUMBER_WORDS.get(count, str(count)).title()
-        arrangement = dict(lead._fields["site_arrangement"].selection).get(lead.site_arrangement) or ""
+        arrangement = _selection_label(lead, "site_arrangement")
         category = CATEGORY_LABELS.get(lead.site_elevator_category) or (
             lead.tech_elevator_type.name if lead.tech_elevator_type else ""
         )
@@ -593,12 +622,24 @@ class TeimLiftOffer(models.Model):
         return output.getvalue()
 
     def _insert_unit_blocks(self, sheet, extra):
-        source_merges = [
-            merged for merged in sheet.merged_cells.ranges
-            if merged.min_row >= UNIT_BLOCK_START and merged.max_row < UNIT_BLOCK_START + UNIT_BLOCK_HEIGHT
+        original_merges = [
+            (merged.min_row, merged.min_col, merged.max_row, merged.max_col)
+            for merged in list(sheet.merged_cells.ranges)
         ]
+        source_merges = [
+            merge for merge in original_merges
+            if merge[0] >= UNIT_BLOCK_START and merge[2] < UNIT_BLOCK_START + UNIT_BLOCK_HEIGHT
+        ]
+        for min_row, min_col, max_row, max_col in original_merges:
+            sheet.unmerge_cells(
+                start_row=min_row,
+                start_column=min_col,
+                end_row=max_row,
+                end_column=max_col,
+            )
         insert_at = UNIT_BLOCK_START + UNIT_BLOCK_HEIGHT
-        sheet.insert_rows(insert_at, extra * UNIT_BLOCK_HEIGHT)
+        shift = extra * UNIT_BLOCK_HEIGHT
+        sheet.insert_rows(insert_at, shift)
         for block in range(extra):
             dest_start = insert_at + (block * UNIT_BLOCK_HEIGHT)
             for offset in range(UNIT_BLOCK_HEIGHT):
@@ -616,12 +657,24 @@ class TeimLiftOffer(models.Model):
                         dest.number_format = source.number_format
                         dest.protection = copy(source.protection)
                         dest.alignment = copy(source.alignment)
-            for merged in source_merges:
+        for min_row, min_col, max_row, max_col in original_merges:
+            if min_row >= insert_at:
+                min_row += shift
+                max_row += shift
+            sheet.merge_cells(
+                start_row=min_row,
+                start_column=min_col,
+                end_row=max_row,
+                end_column=max_col,
+            )
+        for block in range(extra):
+            dest_start = insert_at + (block * UNIT_BLOCK_HEIGHT)
+            for min_row, min_col, max_row, max_col in source_merges:
                 sheet.merge_cells(
-                    start_row=merged.min_row - UNIT_BLOCK_START + dest_start,
-                    start_column=merged.min_col,
-                    end_row=merged.max_row - UNIT_BLOCK_START + dest_start,
-                    end_column=merged.max_col,
+                    start_row=min_row - UNIT_BLOCK_START + dest_start,
+                    start_column=min_col,
+                    end_row=max_row - UNIT_BLOCK_START + dest_start,
+                    end_column=max_col,
                 )
 
     def _fill_header(self, sheet):
@@ -652,6 +705,8 @@ class TeimLiftOffer(models.Model):
         sheet["D%s" % (start + 12)] = unit.stops or ""
         sheet["D%s" % (start + 13)] = unit.travel or ""
         sheet["D%s" % (start + 14)] = unit.floor_designation or ""
+        sheet["B%s" % (start + 15)] = "N. of Floors"
+        sheet["D%s" % (start + 15)] = unit.floors or ""
         sheet["D%s" % (start + 17)] = unit.drive_type or ""
         sheet["D%s" % (start + 18)] = unit.starts_per_hour or ""
         sheet["D%s" % (start + 21)] = unit.control_type or ""
@@ -713,6 +768,9 @@ class TeimLiftOffer(models.Model):
         sheet["D%s" % row(145)] = self.fob_usd or 0.0
         sheet["D%s" % row(148)] = self.exchange_date or ""
         sheet["D%s" % row(149)] = self.exchange_rate or 0.0
+        sheet["B%s" % row(151)] = "Material payment"
+        sheet["D%s" % row(151)] = self.pay_material_site_etb or self.pay_material_total_etb or 0.0
+        sheet["E%s" % row(151)] = (self.pay_material_vat_etb or 0.0) + (self.pay_freight_vat_etb or 0.0)
         sheet["D%s" % row(155)] = self.pay_install_1_etb or 0.0
         sheet["E%s" % row(155)] = self.pay_install_1_vat_etb or 0.0
         sheet["D%s" % row(157)] = self.pay_install_2_etb or 0.0
@@ -751,6 +809,8 @@ class TeimLiftOfferUnit(models.Model):
     lock_speed = fields.Boolean()
     stops = fields.Char(string="N. of Stops")
     lock_stops = fields.Boolean()
+    floors = fields.Integer(string="No. of Floors")
+    lock_floors = fields.Boolean()
     travel = fields.Char(string="T. Travel")
     lock_travel = fields.Boolean()
     floor_designation = fields.Char(string="Floor Designation")
@@ -823,9 +883,9 @@ class TeimLiftOfferUnit(models.Model):
         self.ensure_one()
         lead = self.offer_id.lead_id
         lift = self.site_lift_id
-        model = lead.tech_model.name or (lead.eb_model.name if lead.eb_model else "")
-        brand = lead.tech_brand.name or ""
-        product_line = dict(lead._fields["site_product_line"].selection).get(lead.site_product_line) or ""
+        model = ((lift.tech_model.name if lift and lift.tech_model else "") or lead.tech_model.name or (lead.eb_model.name if lead.eb_model else ""))
+        brand = ((lift.tech_brand.name if lift and lift.tech_brand else "") or lead.tech_brand.name or "")
+        product_line = _selection_label(lead, "site_product_line")
         version_parts = [part for part in [brand, model] if part]
         version = " ".join(version_parts)
         if product_line:
@@ -838,53 +898,69 @@ class TeimLiftOfferUnit(models.Model):
             category = CATEGORY_LABELS.get(lead.site_elevator_category) or (
                 lead.tech_elevator_type.name if lead.tech_elevator_type else ""
             )
-        capacity_kg = lead.tech_capacity_kg
+        capacity_kg = (lift.tech_capacity_kg if lift else 0.0) or lead.tech_capacity_kg
         load = ""
         if capacity_kg:
             load = "%sKg" % int(capacity_kg)
-            if lead.tech_capacity_persons:
-                load = "%s / %s passengers" % (load, lead.tech_capacity_persons)
+            persons = (lift.tech_capacity_persons if lift else 0) or lead.tech_capacity_persons
+            if persons:
+                load = "%s / %s passengers" % (load, persons)
         elif lead.eb_capacity:
             load = lead.eb_capacity
-        speed = ("%s m/s" % lead.tech_speed_ms) if lead.tech_speed_ms else ""
+        speed_ms = (lift.tech_speed_ms if lift else 0.0) or lead.tech_speed_ms
+        speed = ("%s m/s" % speed_ms) if speed_ms else ""
         landing_count = len(lift.landing_ids) if lift else 0
-        stops_count = landing_count or lead.tech_stops or lead.tech_floors
-        if not stops_count and lead.eb_unit_line_ids:
+        breakdown_floors = 0
+        breakdown_capacity = ""
+        if lead.eb_unit_line_ids:
             breakdown = lead.eb_unit_line_ids.sorted("sequence")
             index = max(self.sequence - 1, 0)
             if index < len(breakdown):
-                stops_count = breakdown[index].floors
+                breakdown_floors = breakdown[index].floors or 0
+                breakdown_capacity = breakdown[index].capacity or ""
+        stops_count = landing_count or (lift.tech_stops if lift else 0) or lead.tech_stops or (lift.tech_floors if lift else 0) or lead.tech_floors or breakdown_floors
         stops = ""
         if stops_count:
             stops = "%s all in line" % stops_count
+        floors_count = (lift.tech_floors if lift else 0) or landing_count or breakdown_floors or lead.tech_floors or 0
+        if breakdown_capacity and not load:
+            load = breakdown_capacity
         travel = ""
-        if lift and lift.total_travel:
+        if lift and lift.travel_height:
+            travel = "%s" % lift.travel_height
+        elif lift and lift.total_travel:
             travel = "%.1f m" % (lift.total_travel / 1000.0)
         floors = []
         if lift:
             floors = [landing.floor_designation for landing in lift.landing_ids.sorted("sequence") if landing.floor_designation]
-        floor_designation = ", ".join(floors) if floors else (lead.site_floor_levels or "")
+        floor_designation = ", ".join(floors) if floors else ((lift.floor_levels if lift else False) or lead.site_floor_levels or "")
         arrangement = ""
         if lift and lift.arrangement:
-            arrangement = dict(lift._fields["arrangement"].selection).get(lift.arrangement) or ""
+            arrangement = _selection_label(lift, "arrangement")
         elif lead.site_arrangement:
-            arrangement = dict(lead._fields["site_arrangement"].selection).get(lead.site_arrangement) or ""
+            arrangement = _selection_label(lead, "site_arrangement")
         control = ("Scalable controller– %s" % arrangement) if arrangement else ""
         operation = ("%s Full Collective Selective" % arrangement) if arrangement else ""
-        entrances = str(lead.tech_landing_doors or landing_count or "") 
+        landing_doors = (lift.tech_landing_doors if lift else 0) or lead.tech_landing_doors
+        entrances = str(landing_doors or landing_count or "")
+        cabin_width = (lift.tech_cabin_width if lift else 0.0) or lead.tech_cabin_width
+        cabin_depth = (lift.tech_cabin_depth if lift else 0.0) or lead.tech_cabin_depth
+        cabin_height = (lift.tech_cabin_height if lift else 0.0) or lead.tech_cabin_height
         car_size = ""
-        if lead.tech_cabin_width and lead.tech_cabin_depth and lead.tech_cabin_height:
+        if cabin_width and cabin_depth and cabin_height:
             car_size = "%smm x %smm x %smm (W x D x H)" % (
-                int(lead.tech_cabin_width),
-                int(lead.tech_cabin_depth),
-                int(lead.tech_cabin_height),
+                int(cabin_width),
+                int(cabin_depth),
+                int(cabin_height),
             )
-        door_type = DOOR_LABELS.get(lead.tech_door_type, "")
+        door_type = DOOR_LABELS.get((lift.tech_door_type if lift else False) or lead.tech_door_type, "")
+        door_width = (lift.door_opening_width if lift else 0.0) or lead.site_door_opening_width
+        door_height = (lift.door_opening_height if lift else 0.0) or lead.site_door_opening_height
         door_size = ""
-        if lead.site_door_opening_width and lead.site_door_opening_height:
+        if door_width and door_height:
             door_size = "Clear Opening %smm x %smm (W x H)" % (
-                int(lead.site_door_opening_width),
-                int(lead.site_door_opening_height),
+                int(door_width),
+                int(door_height),
             )
         machine_room = ""
         if lead.site_product_line == "mrl":
@@ -893,13 +969,15 @@ class TeimLiftOfferUnit(models.Model):
             machine_room = "With Machine Room"
         elif lead.site_machine_room_available:
             machine_room = "With Machine Room"
-        shaft_width = lead.tech_shaft_width or lead.site_shaft_width
-        shaft_depth = lead.tech_shaft_depth or lead.site_shaft_depth
+        shaft_width = (lift.tech_shaft_width if lift else 0.0) or (lift.shaft_width if lift else 0.0) or lead.tech_shaft_width or lead.site_shaft_width
+        shaft_depth = (lift.tech_shaft_depth if lift else 0.0) or (lift.shaft_depth if lift else 0.0) or lead.tech_shaft_depth or lead.site_shaft_depth
         shaft_size = ""
         if shaft_width and shaft_depth:
             shaft_size = "%smm x %smm (W x D)" % (int(shaft_width), int(shaft_depth))
-        overhead = ("%smm" % int(lead.site_overhead_height)) if lead.site_overhead_height else ""
-        pit = ("%smm" % int(lead.site_pit_depth)) if lead.site_pit_depth else ""
+        overhead_height = (lift.overhead_height if lift else 0.0) or lead.site_overhead_height
+        pit_depth = (lift.pit_depth if lift else 0.0) or lead.site_pit_depth
+        overhead = ("%smm" % int(overhead_height)) if overhead_height else ""
+        pit = ("%smm" % int(pit_depth)) if pit_depth else ""
         spec_title = ""
         if model and capacity_kg:
             spec_title = "%s / %sKg" % (model, int(capacity_kg))
@@ -913,6 +991,7 @@ class TeimLiftOfferUnit(models.Model):
             "load": (load, _filled(load)),
             "speed": (speed, _filled(speed)),
             "stops": (stops, _filled(stops)),
+            "floors": (floors_count, _filled(floors_count)),
             "travel": (travel, _filled(travel)),
             "floor_designation": (floor_designation, _filled(floor_designation)),
             "drive_type": (lead.tech_drive_type.name if lead.tech_drive_type else "", _filled(lead.tech_drive_type)),

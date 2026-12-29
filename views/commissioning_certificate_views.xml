@@ -9,6 +9,7 @@
                 <field name="name"/>
                 <field name="round"/>
                 <field name="elevator_project_id"/>
+                <field name="unit_id"/>
                 <field name="lift_unit"/>
                 <field name="partner_id"/>
                 <field name="test_date"/>
@@ -43,7 +44,8 @@
                         <group>
                             <field name="round"/>
                             <field name="task_id"/>
-                            <field name="lift_unit"/>
+                            <field name="unit_id" domain="[('project_id', '=', elevator_project_id)]"/>
+                            <field name="lift_unit" invisible="1"/>
                             <field name="commission_no"/>
                             <field name="test_stage" readonly="1"/>
                             <field name="test_date"/>
@@ -167,6 +169,23 @@
                 </sheet>
                 <chatter/>
             </form>
+        </field>
+    </record>
+
+    <record id="teim_commissioning_certificate_search" model="ir.ui.view">
+        <field name="name">teim.commissioning.certificate.search</field>
+        <field name="model">teim.commissioning.certificate</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="elevator_project_id"/>
+                <field name="unit_id"/>
+                <field name="lift_unit"/>
+                <group>
+                    <filter name="group_project" string="Elevator Project" context="{'group_by': 'elevator_project_id'}"/>
+                    <filter name="group_unit" string="Lift Unit" context="{'group_by': 'unit_id'}"/>
+                </group>
+            </search>
         </field>
     </record>
 

@@ -31,7 +31,7 @@ class TeimCommissioningCertificate(models.Model):
     )
     unit_id = fields.Many2one(
         comodel_name="teim.elevator.unit",
-        string="Lift Unit Record",
+        string="Lift Unit",
         ondelete="set null",
         index=True,
     )
